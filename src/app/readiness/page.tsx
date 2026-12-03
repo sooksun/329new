@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
+import MediaPreviewCard from "@/components/MediaPreviewCard";
 
 interface ReadinessCommittee {
   id: string;
@@ -415,9 +416,6 @@ export default function ReadinessPage() {
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                   {filteredTasks.map((task) => {
-                    const taskPhotos = task.evidences.filter((e) =>
-                      e.fileType.startsWith("image/")
-                    );
                     return (
                       <div
                         key={task.id}
@@ -546,25 +544,26 @@ export default function ReadinessPage() {
                             </div>
                           )}
 
-                          {/* Task photos strip */}
-                          {taskPhotos.length > 0 && (
-                            <div className="flex items-center gap-2 overflow-x-auto pt-1">
-                              {taskPhotos.slice(0, 6).map((img) => (
-                                <a
-                                  key={img.id}
-                                  href={img.fileUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="w-16 h-16 rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-white"
-                                >
-                                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                                  <img
-                                    src={img.fileUrl}
-                                    alt={img.fileName}
-                                    className="w-full h-full object-cover"
+                          {/* Embedded Media & Document Evidences (YouTube/TikTok/Drive/PDF/Word/Excel/Photos) */}
+                          {task.evidences.length > 0 && (
+                            <div className="space-y-2 pt-1">
+                              <div className="text-xs font-bold text-slate-700">
+                                สื่อและเอกสารประกอบ ({task.evidences.length} รายการ)
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {task.evidences.slice(0, 6).map((ev) => (
+                                  <MediaPreviewCard
+                                    key={ev.id}
+                                    fileName={ev.fileName}
+                                    fileUrl={ev.fileUrl}
+                                    fileType={ev.fileType}
+                                    note={ev.note}
+                                    uploadedBy={ev.uploadedBy}
+                                    createdAt={ev.createdAt}
+                                    defaultExpanded={true}
                                   />
-                                </a>
-                              ))}
+                                ))}
+                              </div>
                             </div>
                           )}
                         </div>

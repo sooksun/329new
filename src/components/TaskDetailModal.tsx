@@ -8,9 +8,7 @@ import {
   CheckSquare,
   Square,
   Upload,
-  FileText,
-  Trash2,
-  ExternalLink,
+  Link as LinkIcon,
   Save,
   Loader2,
   Clock,
@@ -34,6 +32,7 @@ import {
 import ThaiDateTimePicker, {
   formatThaiDateTimeBE,
 } from "@/components/ThaiDateTimePicker";
+import MediaPreviewCard from "@/components/MediaPreviewCard";
 
 interface TaskDetailModalProps {
   task: TaskItem | null;
@@ -63,8 +62,11 @@ export default function TaskDetailModal({
   const [manualStatusChanged, setManualStatusChanged] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Evidence Upload State
+  // Evidence Upload State (File or External Link)
+  const [evidenceMode, setEvidenceMode] = useState<"file" | "link">("file");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkTitle, setLinkTitle] = useState("");
   const [uploadedBy, setUploadedBy] = useState("");
   const [note, setNote] = useState("");
   const [uploading, setUploading] = useState(false);
@@ -196,13 +198,49 @@ export default function TaskDetailModal({
 
   const handleUploadEvidence = async (e: React.FormEvent) => {
     e.preventDefault();
+    setUploadError(null);
+
+    if (evidenceMode === "link") {
+      if (!linkUrl.trim() || !/^https?:\/\//i.test(linkUrl.trim())) {
+        setUploadError(
+          "กรุณาวางลิงก์ YouTube, TikTok หรือ Google Drive ที่ขึ้นต้นด้วย https://"
+        );
+        return;
+      }
+      setUploading(true);
+      try {
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            taskId: task.id,
+            linkUrl: linkUrl.trim(),
+            title: linkTitle.trim(),
+            uploadedBy: uploadedBy || "ทีมเยาวชน/กรรมการ",
+            note,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          setUploadError(err.error || "บันทึกลิงก์ไม่สำเร็จ");
+          return;
+        }
+        setLinkUrl("");
+        setLinkTitle("");
+        setNote("");
+        await onUpdated();
+      } finally {
+        setUploading(false);
+      }
+      return;
+    }
+
     if (!selectedFile) {
-      setUploadError("กรุณาเลือกไฟล์รูปภาพหรือเอกสารก่อน");
+      setUploadError("กรุณาเลือกไฟล์รูปภาพ, PDF, Word หรือ Excel ก่อน");
       return;
     }
 
     setUploading(true);
-    setUploadError(null);
     try {
       const formData = new FormData();
       formData.append("file", selectedFile);
@@ -583,9 +621,43 @@ export default function TaskDetailModal({
 
           {/* Evidence Upload & Gallery */}
           <div className="border-t border-slate-200 pt-5">
-            <h4 className="text-sm font-bold text-slate-800 mb-3">
-              แนบรูปภาพ / ไฟล์เอกสารยืนยันผลการทำงาน ({task.evidences.length} ไฟล์)
-            </h4>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h4 className="text-sm font-bold text-slate-800">
+                หลักฐานและสื่อประกอบงาน ({task.evidences.length} รายการ)
+              </h4>
+              <div className="inline-flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEvidenceMode("file");
+                    setUploadError(null);
+                  }}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition ${
+                    evidenceMode === "file"
+                      ? "bg-white text-blue-700 shadow-2xs"
+                      : "text-slate-600"
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  ไฟล์ (รูป/PDF/Word/Excel)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEvidenceMode("link");
+                    setUploadError(null);
+                  }}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md font-semibold transition ${
+                    evidenceMode === "link"
+                      ? "bg-white text-red-600 shadow-2xs"
+                      : "text-slate-600"
+                  }`}
+                >
+                  <LinkIcon className="w-3.5 h-3.5" />
+                  ลิงก์ (YouTube/TikTok/Drive)
+                </button>
+              </div>
+            </div>
 
             <form
               onSubmit={handleUploadEvidence}
@@ -612,110 +684,90 @@ export default function TaskDetailModal({
                     type="text"
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
-                    placeholder="เช่น ติดตั้งห้องน้ำจุดที่ 2 เสร็จเรียบร้อย"
+                    placeholder="เช่น คลิปซ้อมพิธีเปิด / ตารางงบประมาณ"
                     className="w-full text-sm rounded-lg border border-slate-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                <input
-                  type="file"
-                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                  className="text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 flex-1"
-                />
-                <button
-                  type="submit"
-                  disabled={uploading || !selectedFile}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 disabled:opacity-50 shrink-0"
-                >
-                  {uploading ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Upload className="w-4 h-4" />
-                  )}
-                  อัปโหลดหลักฐาน
-                </button>
-              </div>
+              {evidenceMode === "file" ? (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <input
+                    type="file"
+                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv"
+                    onChange={(e) =>
+                      setSelectedFile(e.target.files?.[0] ?? null)
+                    }
+                    className="text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 flex-1"
+                  />
+                  <button
+                    type="submit"
+                    disabled={uploading || !selectedFile}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-slate-800 text-white text-xs font-semibold hover:bg-slate-900 disabled:opacity-50 shrink-0"
+                  >
+                    {uploading ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Upload className="w-4 h-4" />
+                    )}
+                    อัปโหลดไฟล์
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <input
+                      type="url"
+                      value={linkUrl}
+                      onChange={(e) => setLinkUrl(e.target.value)}
+                      placeholder="วางลิงก์ YouTube, TikTok หรือ Google Drive (https://...)"
+                      className="sm:col-span-2 text-sm rounded-lg border border-slate-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <input
+                      type="text"
+                      value={linkTitle}
+                      onChange={(e) => setLinkTitle(e.target.value)}
+                      placeholder="ชื่อเรียก (ไม่บังคับ)"
+                      className="text-sm rounded-lg border border-slate-300 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={uploading || !linkUrl.trim()}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+                    >
+                      {uploading ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <LinkIcon className="w-4 h-4" />
+                      )}
+                      บันทึกลิงก์สื่อ
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {uploadError && (
                 <p className="text-xs text-rose-600 font-medium">{uploadError}</p>
               )}
             </form>
 
-            {/* Uploaded Files List */}
+            {/* Uploaded Files & Embedded Media List */}
             {task.evidences.length > 0 && (
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {task.evidences.map((ev) => {
-                  const isImage = ev.fileType.startsWith("image/");
-                  return (
-                    <div
-                      key={ev.id}
-                      className="border border-slate-200 rounded-xl p-3 bg-white flex gap-3 items-start"
-                    >
-                      {isImage ? (
-                        <a
-                          href={ev.fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="w-16 h-16 rounded-lg overflow-hidden bg-slate-100 shrink-0 border border-slate-200"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={ev.fileUrl}
-                            alt={ev.fileName}
-                            className="w-full h-full object-cover"
-                          />
-                        </a>
-                      ) : (
-                        <a
-                          href={ev.fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="w-12 h-12 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0"
-                        >
-                          <FileText className="w-6 h-6" />
-                        </a>
-                      )}
-
-                      <div className="min-w-0 flex-1">
-                        <a
-                          href={ev.fileUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-xs font-semibold text-blue-700 hover:underline flex items-center gap-1 truncate"
-                        >
-                          <span className="truncate">{ev.fileName}</span>
-                          <ExternalLink className="w-3 h-3 shrink-0" />
-                        </a>
-                        {ev.note && (
-                          <p className="text-xs text-slate-600 mt-0.5 line-clamp-2">
-                            {ev.note}
-                          </p>
-                        )}
-                        <p className="text-[11px] text-slate-400 mt-1">
-                          โดย {ev.uploadedBy} •{" "}
-                          {new Date(ev.createdAt).toLocaleString("th-TH", {
-                            day: "numeric",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteEvidence(ev.id)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition"
-                        title="ลบหลักฐาน"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  );
-                })}
+              <div className="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3">
+                {task.evidences.map((ev) => (
+                  <MediaPreviewCard
+                    key={ev.id}
+                    fileName={ev.fileName}
+                    fileUrl={ev.fileUrl}
+                    fileType={ev.fileType}
+                    note={ev.note}
+                    uploadedBy={ev.uploadedBy}
+                    createdAt={ev.createdAt}
+                    onDelete={() => handleDeleteEvidence(ev.id)}
+                  />
+                ))}
               </div>
             )}
           </div>

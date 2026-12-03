@@ -2,11 +2,90 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { detectLinkInfo } from "@/lib/media";
 
-const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; // 15 MB
+const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
+
+function inferMimeType(fileName: string, fallbackType: string): string {
+  if (fallbackType && fallbackType !== "application/octet-stream") {
+    return fallbackType;
+  }
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  if (lower.endsWith(".docx"))
+    return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (lower.endsWith(".doc")) return "application/msword";
+  if (lower.endsWith(".xlsx"))
+    return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  if (lower.endsWith(".xls")) return "application/vnd.ms-excel";
+  if (lower.endsWith(".csv")) return "text/csv";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  return fallbackType || "application/octet-stream";
+}
 
 export async function POST(req: NextRequest) {
   try {
+    const contentType = req.headers.get("content-type") || "";
+
+    // ========================================================
+    // โหมดที่ 1: บันทึกลิงก์ YouTube / TikTok / Google Drive / URL (JSON)
+    // ========================================================
+    if (contentType.includes("application/json")) {
+      const body = (await req.json()) as {
+        taskId?: string;
+        linkUrl?: string;
+        title?: string;
+        note?: string;
+        uploadedBy?: string;
+      };
+
+      const taskId = body.taskId?.trim();
+      const linkUrl = body.linkUrl?.trim();
+      if (!taskId || !linkUrl || !/^https?:\/\//i.test(linkUrl)) {
+        return NextResponse.json(
+          { error: "กรุณาระบุรหัสภารกิจและลิงก์ที่ขึ้นต้นด้วย http:// หรือ https://" },
+          { status: 400 }
+        );
+      }
+
+      const taskExists = await prisma.task.findUnique({ where: { id: taskId } });
+      if (!taskExists) {
+        return NextResponse.json(
+          { error: "ไม่พบภารกิจที่ต้องการแนบลิงก์" },
+          { status: 404 }
+        );
+      }
+
+      const info = detectLinkInfo(linkUrl);
+      const displayName = body.title?.trim() || info.label;
+      const uploadedBy =
+        (body.uploadedBy || "").trim() || "ทีมเยาวชน/กรรมการ";
+
+      const [evidence] = await prisma.$transaction([
+        prisma.evidence.create({
+          data: {
+            taskId,
+            fileName: displayName,
+            fileUrl: info.url,
+            fileType: info.fileType,
+            note: body.note?.trim() || null,
+            uploadedBy,
+          },
+        }),
+        prisma.task.update({
+          where: { id: taskId },
+          data: { lastRecordedAt: new Date() },
+        }),
+      ]);
+
+      return NextResponse.json(evidence, { status: 201 });
+    }
+
+    // ========================================================
+    // โหมดที่ 2: อัปโหลดไฟล์ (รูปภาพ / PDF / Word / Excel)
+    // ========================================================
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
     const taskId = formData.get("taskId") as string | null;
@@ -24,7 +103,7 @@ export async function POST(req: NextRequest) {
 
     if (file.size > MAX_FILE_SIZE_BYTES) {
       return NextResponse.json(
-        { error: "ไฟล์มีขนาดใหญ่เกิน 15 MB" },
+        { error: "ไฟล์มีขนาดใหญ่เกิน 25 MB" },
         { status: 400 }
       );
     }
@@ -52,13 +131,15 @@ export async function POST(req: NextRequest) {
     const filePath = path.join(uploadDir, safeName);
     await writeFile(filePath, buffer);
 
+    const mimeType = inferMimeType(file.name, file.type);
+
     const [evidence] = await prisma.$transaction([
       prisma.evidence.create({
         data: {
           taskId,
           fileName: file.name,
           fileUrl: `/uploads/${safeName}`,
-          fileType: file.type || "application/octet-stream",
+          fileType: mimeType,
           note: note.trim() || null,
           uploadedBy,
         },
@@ -73,7 +154,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("POST /api/upload error:", error);
     return NextResponse.json(
-      { error: "อัปโหลดไฟล์ไม่สำเร็จ" },
+      { error: "อัปโหลดไฟล์หรือลิงก์ไม่สำเร็จ" },
       { status: 500 }
     );
   }

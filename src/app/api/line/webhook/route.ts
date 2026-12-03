@@ -11,6 +11,7 @@ import {
   resolveSenderInfo,
   verifyLineSignature,
 } from "@/lib/line";
+import { detectLinkInfo, extractUrls } from "@/lib/media";
 
 interface LineEvent {
   type: string;
@@ -38,6 +39,10 @@ function extFromContentType(contentType: string, fallbackName?: string): string 
   if (contentType.includes("webp")) return ".webp";
   if (contentType.includes("gif")) return ".gif";
   if (contentType.includes("pdf")) return ".pdf";
+  if (contentType.includes("wordprocessingml")) return ".docx";
+  if (contentType.includes("msword")) return ".doc";
+  if (contentType.includes("spreadsheetml")) return ".xlsx";
+  if (contentType.includes("ms-excel")) return ".xls";
   return ".bin";
 }
 
@@ -173,8 +178,31 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
-        // จัดแยกแยะภารกิจอัตโนมัติ
-        const classified = await classifyMessageToTask(text, allTasks);
+        // จัดแยกแยะภารกิจอัตโนมัติ (รองรับลิงก์ YouTube / TikTok / Google Drive ในข้อความด้วย)
+        const urlsInText = extractUrls(text);
+        const primaryLink = urlsInText.length > 0 ? detectLinkInfo(urlsInText[0]) : null;
+        let classified = await classifyMessageToTask(text, allTasks);
+
+        // หากส่งมาเป็นลิงก์อย่างเดียวและยังไม่เข้าภารกิจ ให้ยึดภารกิจล่าสุดในแชทภายใน 15 นาที
+        if (!classified.taskId && primaryLink) {
+          const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
+          const recent = await prisma.lineMessageLog.findFirst({
+            where: {
+              sourceId,
+              matchedTaskId: { not: null },
+              createdAt: { gte: fifteenMinsAgo },
+            },
+            orderBy: { createdAt: "desc" },
+          });
+          if (recent?.matchedTaskId) {
+            classified = {
+              taskId: recent.matchedTaskId,
+              method: "keyword",
+              confidence: 0.8,
+            };
+          }
+        }
+
         const matchedTaskInfo = classified.taskId
           ? taskMap.get(classified.taskId)
           : undefined;
@@ -193,8 +221,11 @@ export async function POST(req: NextRequest) {
             senderName,
             senderPersonId: senderInfo.senderPersonId,
             senderDepartment: senderInfo.senderDepartment,
-            messageType: "text",
+            messageType: primaryLink ? "file" : "text",
             textContent: text,
+            fileName: primaryLink ? primaryLink.label : null,
+            fileUrl: primaryLink ? primaryLink.url : null,
+            fileType: primaryLink ? primaryLink.fileType : null,
             matchedTaskId: classified.taskId,
             matchMethod: classified.method,
             matchConfidence: classified.confidence,
@@ -202,6 +233,27 @@ export async function POST(req: NextRequest) {
         });
 
         if (classified.taskId) {
+          const deptLabel = senderInfo.senderDepartment
+            ? ` - ${senderInfo.senderDepartment}`
+            : "";
+
+          // หากมีลิงก์ YouTube / TikTok / Google Drive ให้บันทึกเป็น Evidence ของภารกิจนั้นด้วย
+          if (urlsInText.length > 0) {
+            for (const u of urlsInText) {
+              const linkInfo = detectLinkInfo(u);
+              await prisma.evidence.create({
+                data: {
+                  taskId: classified.taskId,
+                  fileName: linkInfo.label,
+                  fileUrl: linkInfo.url,
+                  fileType: linkInfo.fileType,
+                  note: text.slice(0, 180),
+                  uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
+                },
+              });
+            }
+          }
+
           await prisma.task.update({
             where: { id: classified.taskId },
             data: { lastRecordedAt: new Date() },
@@ -211,9 +263,12 @@ export async function POST(req: NextRequest) {
             const deptLine = senderInfo.senderDepartment
               ? ` (${senderInfo.senderDepartment})`
               : "";
+            const linkNote = primaryLink
+              ? `\n🔗 บันทึกลิงก์ ${primaryLink.label} เข้าหลักฐานเรียบร้อยแล้ว`
+              : `\n📷 หากมีรูปภาพ ไฟล์ PDF/Word/Excel หรือลิงก์ YouTube/TikTok/Drive สามารถส่งต่อในแชทนี้ได้เลยครับ`;
             await replyLineMessage(
               replyToken,
-              `✅ บันทึกรายงานเข้าภารกิจ [${classified.taskId}] ${matchedTaskInfo?.title || ""}\n👤 ผู้รายงาน: ${senderInfo.resolvedName || senderName}${deptLine}\n📷 หากมีรูปภาพหรือไฟล์ยืนยัน สามารถส่งต่อในแชทนี้ได้เลยครับ ระบบจะแนบเข้าภารกิจนี้ให้อัตโนมัติ`
+              `✅ บันทึกรายงานเข้าภารกิจ [${classified.taskId}] ${matchedTaskInfo?.title || ""}\n👤 ผู้รายงาน: ${senderInfo.resolvedName || senderName}${deptLine}${linkNote}`
             );
           }
         }

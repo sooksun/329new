@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { PersonItem, TaskItem } from "@/types/project";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
+import MediaPreviewCard from "@/components/MediaPreviewCard";
 
 interface LineLogItem {
   id: string;
@@ -528,16 +529,14 @@ export default function LineReportPanel({
                               )}
 
                               {item.fileUrl && (
-                                <a
-                                  href={item.fileUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline mt-1"
-                                >
-                                  <ImageIcon className="w-3.5 h-3.5" />
-                                  {item.fileName || "เปิดดูไฟล์แนบ"}
-                                  <ExternalLink className="w-3 h-3" />
-                                </a>
+                                <div className="mt-2 max-w-md">
+                                  <MediaPreviewCard
+                                    fileName={item.fileName || "ไฟล์/สื่อแนบ"}
+                                    fileUrl={item.fileUrl}
+                                    fileType={item.fileType || "application/octet-stream"}
+                                    defaultExpanded={true}
+                                  />
+                                </div>
                               )}
                             </div>
                           </div>

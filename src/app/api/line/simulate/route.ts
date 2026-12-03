@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { classifyMessageToTask, resolveSenderInfo } from "@/lib/line";
+import { detectLinkInfo, extractUrls } from "@/lib/media";
 
 /**
  * จำลองข้อความจาก LINE เพื่อทดสอบระบบจัดแยกแยะภารกิจอัตโนมัติและสรุปรายวัน
@@ -27,6 +28,9 @@ export async function POST(req: NextRequest) {
       select: { id: true, title: true, department: true },
     });
 
+    const urlsInText = extractUrls(text);
+    const primaryLink =
+      urlsInText.length > 0 ? detectLinkInfo(urlsInText[0]) : null;
     const classified = await classifyMessageToTask(text, allTasks);
     const matchedTask = allTasks.find((t) => t.id === classified.taskId);
     const senderInfo = await resolveSenderInfo(
@@ -43,8 +47,11 @@ export async function POST(req: NextRequest) {
         senderPersonId: senderInfo.senderPersonId,
         senderDepartment:
           body.senderDepartment?.trim() || senderInfo.senderDepartment,
-        messageType: "text",
+        messageType: primaryLink ? "file" : "text",
         textContent: text,
+        fileName: primaryLink ? primaryLink.label : null,
+        fileUrl: primaryLink ? primaryLink.url : null,
+        fileType: primaryLink ? primaryLink.fileType : null,
         matchedTaskId: classified.taskId,
         matchMethod: classified.method,
         matchConfidence: classified.confidence,
@@ -60,6 +67,21 @@ export async function POST(req: NextRequest) {
     });
 
     if (classified.taskId) {
+      if (urlsInText.length > 0) {
+        for (const u of urlsInText) {
+          const info = detectLinkInfo(u);
+          await prisma.evidence.create({
+            data: {
+              taskId: classified.taskId,
+              fileName: info.label,
+              fileUrl: info.url,
+              fileType: info.fileType,
+              note: text.slice(0, 180),
+              uploadedBy: `${senderName} (LINE)`,
+            },
+          });
+        }
+      }
       await prisma.task.update({
         where: { id: classified.taskId },
         data: { lastRecordedAt: new Date() },
