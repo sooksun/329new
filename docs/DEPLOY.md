@@ -69,3 +69,30 @@ cd /DATA/AppData/www/329new && ./deploy/server-deploy-from-git.sh pm2
 cd /DATA/AppData/www/329new && ./deploy/server-deploy-from-git.sh docker
 ```
 *(ไฟล์ `.env` และรูปภาพหลักฐานใน `/DATA/AppData/www/329new/public/uploads` จะไม่ถูกทับ)*
+
+---
+
+## คำสั่งดูแลระบบและทดสอบบนเซิร์ฟเวอร์ (`cnppai.com`)
+
+### โหมด PM2
+```bash
+pm2 status sports-329new          # ดูสถานะการทำงาน
+pm2 logs sports-329new --lines 50 # ดู Log ล่าสุด
+pm2 restart sports-329new         # รีสตาร์ตระบบ
+pm2 stop sports-329new            # หยุดระบบ
+```
+
+### โหมด Docker Compose
+```bash
+cd /DATA/AppData/www/329new
+docker compose ps                 # ดูสถานะ Container
+docker compose logs -f --tail=50  # ดู Log แบบเรียลไทม์
+docker compose restart app        # รีสตาร์ตระบบ
+docker compose down               # หยุดและปิด Container
+```
+
+### ทดสอบ API และฐานข้อมูล MySQL
+```bash
+curl -s http://127.0.0.1:3000/api/tasks | head -c 300
+echo ""
+```
