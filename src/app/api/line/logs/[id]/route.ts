@@ -1,0 +1,61 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const body = (await req.json()) as { matchedTaskId: string | null };
+    const nextTaskId = body.matchedTaskId?.trim() || null;
+
+    const existing = await prisma.lineMessageLog.findUnique({ where: { id } });
+    if (!existing) {
+      return NextResponse.json({ error: "ไม่พบรายการข้อความนี้" }, { status: 404 });
+    }
+
+    const updated = await prisma.lineMessageLog.update({
+      where: { id },
+      data: {
+        matchedTaskId: nextTaskId,
+        matchMethod: nextTaskId ? "manual" : "unmatched",
+        matchConfidence: nextTaskId ? 1.0 : 0,
+      },
+    });
+
+    // หากมีไฟล์แนบและเลือกผูกเข้าภารกิจใหม่ ให้สร้าง Evidence เข้าภารกิจนั้นด้วย
+    if (nextTaskId && existing.fileUrl) {
+      const alreadyLinked = await prisma.evidence.findFirst({
+        where: { taskId: nextTaskId, fileUrl: existing.fileUrl },
+      });
+      if (!alreadyLinked) {
+        await prisma.evidence.create({
+          data: {
+            taskId: nextTaskId,
+            fileName: existing.fileName || "LINE-file",
+            fileUrl: existing.fileUrl,
+            fileType: existing.fileType || "application/octet-stream",
+            note: `จัดหมวดหมู่จาก LINE โดยผู้ดูแล (ผู้ส่ง: ${existing.senderName})`,
+            uploadedBy: `${existing.senderName} (LINE)`,
+          },
+        });
+      }
+    }
+
+    if (nextTaskId) {
+      await prisma.task.update({
+        where: { id: nextTaskId },
+        data: { lastRecordedAt: new Date() },
+      });
+    }
+
+    return NextResponse.json(updated);
+  } catch (error) {
+    console.error("PATCH /api/line/logs/[id] error:", error);
+    return NextResponse.json(
+      { error: "ไม่สามารถเปลี่ยนภารกิจของข้อความนี้ได้" },
+      { status: 500 }
+    );
+  }
+}

@@ -9,9 +9,11 @@ import {
   RefreshCw,
   Trophy,
   Filter,
+  MessageSquare,
 } from "lucide-react";
 import DashboardSummary from "@/components/DashboardSummary";
 import KanbanBoard from "@/components/KanbanBoard";
+import LineReportPanel from "@/components/LineReportPanel";
 import TaskDetailModal from "@/components/TaskDetailModal";
 import AddTaskModal from "@/components/AddTaskModal";
 import { ProjectSummaryResponse, TaskItem } from "@/types/project";
@@ -21,7 +23,7 @@ export default function HomePage() {
   const [data, setData] = useState<ProjectSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<"dashboard" | "kanban">("dashboard");
+  const [view, setView] = useState<"dashboard" | "kanban" | "line">("dashboard");
   const [selectedCommitteeId, setSelectedCommitteeId] = useState<string>("ALL");
   const [selectedPersonId, setSelectedPersonId] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -140,6 +142,17 @@ export default function HomePage() {
                 <Kanban className="w-4 h-4" />
                 คัมบังบอร์ด
               </button>
+              <button
+                onClick={() => setView("line")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                  view === "line"
+                    ? "bg-white text-emerald-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <MessageSquare className="w-4 h-4" />
+                LINE รายวัน
+              </button>
             </div>
 
             <button
@@ -183,6 +196,12 @@ export default function HomePage() {
             }}
             onSelectTask={(task) => setSelectedTaskId(task.id)}
             onUpdateDueDate={handleUpdateDueDate}
+          />
+        ) : view === "line" ? (
+          <LineReportPanel
+            allTasks={data.tasks}
+            onOpenTask={(taskId) => setSelectedTaskId(taskId)}
+            onProjectUpdated={() => fetchProjectData(true)}
           />
         ) : (
           <div className="space-y-4">

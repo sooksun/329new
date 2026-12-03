@@ -3,7 +3,12 @@ import { PrismaClient } from "@prisma/client";
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 const hasCurrentModels = (client?: PrismaClient) =>
-  Boolean(client && "person" in client && "taskAssignment" in client);
+  Boolean(
+    client &&
+      "person" in client &&
+      "taskAssignment" in client &&
+      "lineMessageLog" in client
+  );
 
 export const prisma = hasCurrentModels(globalForPrisma.prisma)
   ? globalForPrisma.prisma!
