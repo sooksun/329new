@@ -38,7 +38,11 @@ model Person {
   id          String           @id
   fullName    String
   position    String
+  lineUserId  String?
   assignments TaskAssignment[]
+  lineLogs    LineMessageLog[]
+
+  @@index([lineUserId])
 }
 
 model TaskAssignment {
@@ -79,23 +83,27 @@ model Evidence {
 }
 
 model LineMessageLog {
-  id              String   @id @default(cuid())
-  lineMessageId   String?  @unique
-  sourceType      String   @default("group") // group | room | user | simulator
-  sourceId        String   @default("default")
-  lineUserId      String?
-  senderName      String   @default("สมาชิก LINE")
-  messageType     String   // text | image | file
-  textContent     String?  @db.Text
-  fileName        String?
-  fileUrl         String?
-  fileType        String?
-  matchedTaskId   String?
-  matchedTask     Task?    @relation(fields: [matchedTaskId], references: [id], onDelete: SetNull)
-  matchMethod     String   @default("unmatched") // code | gemini | keyword | context | manual | unmatched
-  matchConfidence Float    @default(0)
-  createdAt       DateTime @default(now())
+  id               String   @id @default(cuid())
+  lineMessageId    String?  @unique
+  sourceType       String   @default("group") // group | room | user | simulator
+  sourceId         String   @default("default")
+  lineUserId       String?
+  senderName       String   @default("สมาชิก LINE")
+  senderPersonId   String?
+  senderPerson     Person?  @relation(fields: [senderPersonId], references: [id], onDelete: SetNull)
+  senderDepartment String?
+  messageType      String   // text | image | file
+  textContent      String?  @db.Text
+  fileName         String?
+  fileUrl          String?
+  fileType         String?
+  matchedTaskId    String?
+  matchedTask      Task?    @relation(fields: [matchedTaskId], references: [id], onDelete: SetNull)
+  matchMethod      String   @default("unmatched") // code | gemini | keyword | context | manual | unmatched
+  matchConfidence  Float    @default(0)
+  createdAt        DateTime @default(now())
 
   @@index([createdAt])
   @@index([sourceId, createdAt])
+  @@index([lineUserId])
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
+import Link from "next/link";
 import {
   LayoutDashboard,
   Kanban,
@@ -10,6 +11,7 @@ import {
   Trophy,
   Filter,
   MessageSquare,
+  Globe,
 } from "lucide-react";
 import DashboardSummary from "@/components/DashboardSummary";
 import KanbanBoard from "@/components/KanbanBoard";
@@ -155,6 +157,15 @@ export default function HomePage() {
               </button>
             </div>
 
+            <Link
+              href="/readiness"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs sm:text-sm font-semibold hover:bg-emerald-100 transition"
+              title="เปิดหน้าแสดงความพร้อมการเตรียมงานจาก LINE"
+            >
+              <Globe className="w-4 h-4" />
+              <span className="hidden md:inline">หน้าความพร้อม</span>
+            </Link>
+
             <button
               onClick={() => setShowAddModal(true)}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 shadow-xs transition"
@@ -200,6 +211,7 @@ export default function HomePage() {
         ) : view === "line" ? (
           <LineReportPanel
             allTasks={data.tasks}
+            people={data.people ?? []}
             onOpenTask={(taskId) => setSelectedTaskId(taskId)}
             onProjectUpdated={() => fetchProjectData(true)}
           />

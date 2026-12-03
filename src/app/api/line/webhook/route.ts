@@ -8,6 +8,7 @@ import {
   downloadLineContent,
   getLineDisplayName,
   replyLineMessage,
+  resolveSenderInfo,
   verifyLineSignature,
 } from "@/lib/line";
 
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest) {
     const allTasks = await prisma.task.findMany({
       select: { id: true, title: true, department: true },
     });
-    const taskTitleMap = new Map(allTasks.map((t) => [t.id, t.title]));
+    const taskMap = new Map(allTasks.map((t) => [t.id, t]));
 
     for (const event of events) {
       if (event.type !== "message" || !event.message) continue;
@@ -122,6 +123,38 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
+        // คำสั่งลงทะเบียนฝ่ายของผู้ส่งใน LINE เช่น "ลงทะเบียน ฝ่ายสถานที่"
+        if (text.startsWith("ลงทะเบียน ") && userId) {
+          const deptText = text.replace(/^ลงทะเบียน\s+/, "").trim();
+          if (deptText) {
+            await prisma.lineMessageLog.updateMany({
+              where: { lineUserId: userId },
+              data: { senderDepartment: deptText },
+            });
+            await prisma.lineMessageLog.create({
+              data: {
+                lineMessageId: msg.id,
+                sourceType,
+                sourceId,
+                lineUserId: userId,
+                senderName,
+                senderDepartment: deptText,
+                messageType: "text",
+                textContent: text,
+                matchMethod: "unmatched",
+                matchConfidence: 0,
+              },
+            });
+            if (replyToken) {
+              await replyLineMessage(
+                replyToken,
+                `✅ บันทึกสังกัดฝ่ายของ ${senderName} เป็น "${deptText}" เรียบร้อยแล้วครับ`
+              );
+            }
+          }
+          continue;
+        }
+
         // คำสั่งดูวิธีใช้งาน
         if (text === "วิธีใช้" || lower === "help") {
           if (replyToken) {
@@ -131,8 +164,9 @@ export async function POST(req: NextRequest) {
                 "🤖 วิธีใช้งานบอทติดตามงานกีฬา 329 พญาไพรเกมส์ 2027",
                 "1) พิมพ์รายงานงานได้เลย เช่น \"ติดตั้งห้องน้ำจุดที่ 2 เสร็จแล้ว\" หรือระบุรหัสงาน เช่น \"P1-18 สร้างห้องน้ำเสร็จ 3 จุด\"",
                 "2) ส่งรูปภาพหรือไฟล์เอกสารตามมาภายใน 15 นาที ระบบจะแนบเข้าภารกิจเดียวกันให้อัตโนมัติ",
-                "3) พิมพ์ \"สรุปวันนี้\" เพื่อดูรายงานความเคลื่อนไหวประจำวัน",
-                "4) พิมพ์ \"รหัสกลุ่ม\" เพื่อดู Group ID สำหรับตั้งค่าส่งสรุปรายวันอัตโนมัติ",
+                "3) พิมพ์ \"ลงทะเบียน ฝ่ายสถานที่\" เพื่อบันทึกว่าคุณสังกัดฝ่ายไหน",
+                "4) พิมพ์ \"สรุปวันนี้\" เพื่อดูรายงานความเคลื่อนไหวประจำวัน",
+                "5) พิมพ์ \"รหัสกลุ่ม\" เพื่อดู Group ID สำหรับตั้งค่าส่งสรุปรายวันอัตโนมัติ",
               ].join("\n")
             );
           }
@@ -141,6 +175,14 @@ export async function POST(req: NextRequest) {
 
         // จัดแยกแยะภารกิจอัตโนมัติ
         const classified = await classifyMessageToTask(text, allTasks);
+        const matchedTaskInfo = classified.taskId
+          ? taskMap.get(classified.taskId)
+          : undefined;
+        const senderInfo = await resolveSenderInfo(
+          userId,
+          senderName,
+          matchedTaskInfo?.department
+        );
 
         await prisma.lineMessageLog.create({
           data: {
@@ -149,6 +191,8 @@ export async function POST(req: NextRequest) {
             sourceId,
             lineUserId: userId,
             senderName,
+            senderPersonId: senderInfo.senderPersonId,
+            senderDepartment: senderInfo.senderDepartment,
             messageType: "text",
             textContent: text,
             matchedTaskId: classified.taskId,
@@ -164,9 +208,12 @@ export async function POST(req: NextRequest) {
           });
 
           if (replyToken) {
+            const deptLine = senderInfo.senderDepartment
+              ? ` (${senderInfo.senderDepartment})`
+              : "";
             await replyLineMessage(
               replyToken,
-              `✅ บันทึกรายงานเข้าภารกิจ [${classified.taskId}] ${taskTitleMap.get(classified.taskId) || ""}\n👤 ผู้รายงาน: ${senderName}\n📷 หากมีรูปภาพหรือไฟล์ยืนยัน สามารถส่งต่อในแชทนี้ได้เลยครับ ระบบจะแนบเข้าภารกิจนี้ให้อัตโนมัติ`
+              `✅ บันทึกรายงานเข้าภารกิจ [${classified.taskId}] ${matchedTaskInfo?.title || ""}\n👤 ผู้รายงาน: ${senderInfo.resolvedName || senderName}${deptLine}\n📷 หากมีรูปภาพหรือไฟล์ยืนยัน สามารถส่งต่อในแชทนี้ได้เลยครับ ระบบจะแนบเข้าภารกิจนี้ให้อัตโนมัติ`
             );
           }
         }
@@ -222,6 +269,14 @@ export async function POST(req: NextRequest) {
           }));
 
         const matchedTaskId = fallbackGroupLog?.matchedTaskId ?? null;
+        const matchedTaskInfo = matchedTaskId
+          ? taskMap.get(matchedTaskId)
+          : undefined;
+        const senderInfo = await resolveSenderInfo(
+          userId,
+          senderName,
+          matchedTaskInfo?.department
+        );
 
         await prisma.lineMessageLog.create({
           data: {
@@ -230,6 +285,8 @@ export async function POST(req: NextRequest) {
             sourceId,
             lineUserId: userId,
             senderName,
+            senderPersonId: senderInfo.senderPersonId,
+            senderDepartment: senderInfo.senderDepartment,
             messageType: msg.type,
             fileName,
             fileUrl,
@@ -241,6 +298,9 @@ export async function POST(req: NextRequest) {
         });
 
         if (matchedTaskId && fileUrl) {
+          const deptLabel = senderInfo.senderDepartment
+            ? ` - ${senderInfo.senderDepartment}`
+            : "";
           await prisma.$transaction([
             prisma.evidence.create({
               data: {
@@ -248,8 +308,8 @@ export async function POST(req: NextRequest) {
                 fileName,
                 fileUrl,
                 fileType,
-                note: `แนบอัตโนมัติจาก LINE โดย ${senderName}`,
-                uploadedBy: `${senderName} (LINE)`,
+                note: `แนบอัตโนมัติจาก LINE โดย ${senderInfo.resolvedName || senderName}${deptLabel}`,
+                uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
               },
             }),
             prisma.task.update({
@@ -261,7 +321,7 @@ export async function POST(req: NextRequest) {
           if (replyToken) {
             await replyLineMessage(
               replyToken,
-              `📎 แนบหลักฐานเข้าภารกิจ [${matchedTaskId}] ${taskTitleMap.get(matchedTaskId) || ""} เรียบร้อยแล้วครับ`
+              `📎 แนบหลักฐานเข้าภารกิจ [${matchedTaskId}] ${matchedTaskInfo?.title || ""} เรียบร้อยแล้วครับ`
             );
           }
         }

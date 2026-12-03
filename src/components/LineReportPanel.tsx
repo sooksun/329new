@@ -15,14 +15,18 @@ import {
   Bot,
   AlertCircle,
 } from "lucide-react";
-import { TaskItem } from "@/types/project";
+import { PersonItem, TaskItem } from "@/types/project";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 
 interface LineLogItem {
   id: string;
   sourceType: string;
   sourceId: string;
+  lineUserId: string | null;
   senderName: string;
+  senderPersonId: string | null;
+  senderDepartment: string | null;
+  senderPerson?: { id: string; fullName: string; position: string } | null;
   messageType: string;
   textContent: string | null;
   fileName: string | null;
@@ -67,6 +71,7 @@ interface DailyReportResponse {
 
 interface LineReportPanelProps {
   allTasks: TaskItem[];
+  people: PersonItem[];
   onOpenTask: (taskId: string) => void;
   onProjectUpdated: () => Promise<void>;
 }
@@ -82,6 +87,7 @@ const MATCH_BADGES: Record<string, { label: string; cls: string }> = {
 
 export default function LineReportPanel({
   allTasks,
+  people,
   onOpenTask,
   onProjectUpdated,
 }: LineReportPanelProps) {
@@ -188,6 +194,21 @@ export default function LineReportPanel({
     });
     if (res.ok) {
       await Promise.all([fetchReport(date), onProjectUpdated()]);
+    }
+  };
+
+  const handleBindSender = async (item: LineLogItem, personId: string) => {
+    const res = await fetch("/api/line/bind-sender", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        logId: item.id,
+        lineUserId: item.lineUserId,
+        personId: personId || null,
+      }),
+    });
+    if (res.ok) {
+      await fetchReport(date);
     }
   };
 
@@ -482,8 +503,14 @@ export default function LineReportPanel({
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-xs font-bold text-slate-800">
-                                  {item.senderName}
+                                  {item.senderPerson?.fullName ||
+                                    item.senderName}
                                 </span>
+                                {item.senderDepartment && (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    {item.senderDepartment}
+                                  </span>
+                                )}
                                 <span
                                   className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${badge.cls}`}
                                 >
@@ -515,22 +542,39 @@ export default function LineReportPanel({
                             </div>
                           </div>
 
-                          {/* Re-assign dropdown */}
-                          <select
-                            value={item.matchedTaskId || ""}
-                            onChange={(e) =>
-                              handleReassign(item.id, e.target.value)
-                            }
-                            className="text-[11px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600 max-w-[190px] shrink-0"
-                            title="เปลี่ยนภารกิจของข้อความนี้"
-                          >
-                            <option value="">-- ไม่ผูกภารกิจ --</option>
-                            {allTasks.map((t) => (
-                              <option key={t.id} value={t.id}>
-                                {t.id}: {t.title}
-                              </option>
-                            ))}
-                          </select>
+                          {/* Re-assign & Bind Sender dropdowns */}
+                          <div className="flex flex-col gap-1.5 shrink-0">
+                            <select
+                              value={item.matchedTaskId || ""}
+                              onChange={(e) =>
+                                handleReassign(item.id, e.target.value)
+                              }
+                              className="text-[11px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600 max-w-[190px]"
+                              title="เปลี่ยนภารกิจของข้อความนี้"
+                            >
+                              <option value="">-- ไม่ผูกภารกิจ --</option>
+                              {allTasks.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.id}: {t.title}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={item.senderPersonId || ""}
+                              onChange={(e) =>
+                                handleBindSender(item, e.target.value)
+                              }
+                              className="text-[11px] rounded-lg border border-indigo-200 bg-indigo-50/50 px-2 py-1 text-indigo-700 max-w-[190px]"
+                              title="ผูกผู้ส่ง LINE กับบุคลากร/ฝ่าย (จำอัตโนมัติครั้งถัดไป)"
+                            >
+                              <option value="">-- ระบุผู้ส่ง/ฝ่าย --</option>
+                              {people.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.fullName}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
                         </div>
                       );
                     })}

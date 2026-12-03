@@ -1,0 +1,582 @@
+"use client";
+
+import React, { useEffect, useState, useCallback, useMemo } from "react";
+import Link from "next/link";
+import {
+  Trophy,
+  ArrowLeft,
+  MessageSquare,
+  Image as ImageIcon,
+  Building2,
+  CheckCircle2,
+  Clock,
+  Crown,
+  Users,
+  RefreshCw,
+  ExternalLink,
+  Filter,
+} from "lucide-react";
+import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
+import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
+
+interface ReadinessCommittee {
+  id: string;
+  name: string;
+  weight: number;
+  color: string;
+  progress: number;
+  totalTasks: number;
+  completedTasks: number;
+}
+
+interface DeptBreakdownItem {
+  department: string;
+  totalLogs: number;
+  textCount: number;
+  mediaCount: number;
+  senders: string[];
+  lastAt: string;
+}
+
+interface ReadinessLog {
+  id: string;
+  senderName: string;
+  senderDepartment: string | null;
+  senderPerson?: { id: string; fullName: string; position: string } | null;
+  messageType: string;
+  textContent: string | null;
+  fileName: string | null;
+  fileUrl: string | null;
+  fileType: string | null;
+  createdAt: string;
+  matchedTask?: {
+    id: string;
+    title: string;
+    department: string;
+    progress: number;
+    status: string;
+    committeeId: string;
+  } | null;
+}
+
+interface ReadinessTask {
+  id: string;
+  committeeId: string;
+  committeeName: string;
+  committeeColor: string;
+  title: string;
+  department: string;
+  progress: number;
+  status: TaskStatus;
+  dueDate: string;
+  lastRecordedAt: string | null;
+  heads: string[];
+  teachers: string[];
+  evidences: {
+    id: string;
+    fileName: string;
+    fileUrl: string;
+    fileType: string;
+    note: string | null;
+    uploadedBy: string;
+    createdAt: string;
+  }[];
+  lineLogs: ReadinessLog[];
+}
+
+interface ReadinessResponse {
+  overallProgress: number;
+  committees: ReadinessCommittee[];
+  stats: {
+    totalLineLogs: number;
+    totalPhotos: number;
+    activeTasksCount: number;
+    totalDepartmentsReporting: number;
+  };
+  departmentBreakdown: DeptBreakdownItem[];
+  activeTasks: ReadinessTask[];
+  recentLogs: ReadinessLog[];
+  photos: ReadinessLog[];
+}
+
+export default function ReadinessPage() {
+  const [data, setData] = useState<ReadinessResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedCommittee, setSelectedCommittee] = useState("ALL");
+  const [selectedDept, setSelectedDept] = useState("ALL");
+
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/readiness", { cache: "no-store" });
+      if (res.ok) {
+        const json: ReadinessResponse = await res.json();
+        setData(json);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
+
+  const filteredTasks = useMemo(() => {
+    if (!data) return [];
+    return data.activeTasks.filter((t) => {
+      const matchC =
+        selectedCommittee === "ALL" || t.committeeId === selectedCommittee;
+      const matchD =
+        selectedDept === "ALL" ||
+        t.department === selectedDept ||
+        t.lineLogs.some((l) => l.senderDepartment === selectedDept);
+      return matchC && matchD;
+    });
+  }, [data, selectedCommittee, selectedDept]);
+
+  const filteredPhotos = useMemo(() => {
+    if (!data) return [];
+    return data.photos.filter((p) => {
+      const matchC =
+        selectedCommittee === "ALL" ||
+        p.matchedTask?.committeeId === selectedCommittee;
+      const matchD =
+        selectedDept === "ALL" ||
+        p.senderDepartment === selectedDept ||
+        p.matchedTask?.department === selectedDept;
+      return matchC && matchD;
+    });
+  }, [data, selectedCommittee, selectedDept]);
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Header */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-600 to-blue-700 text-white flex items-center justify-center shadow-sm">
+              <Trophy className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                รายงานความพร้อมการเตรียมงาน กีฬา 329 พญาไพรเกมส์ 2027
+              </h1>
+              <p className="text-xs text-slate-500">
+                อัปเดตภาพถ่ายและผลการดำเนินงานจริงจากกลุ่ม LINE คณะกรรมการทุกฝ่าย
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={fetchData}
+              className="p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              title="รีเฟรช"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            </button>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-800 transition"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              กลับหน้าระบบจัดการ
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 flex-1">
+        {loading || !data ? (
+          <div className="flex flex-col items-center justify-center py-24 text-slate-500 gap-3">
+            <RefreshCw className="w-8 h-8 animate-spin text-emerald-600" />
+            <p className="text-sm font-medium">กำลังโหลดรายงานความพร้อมจาก LINE...</p>
+          </div>
+        ) : (
+          <>
+            {/* Hero Overall Readiness */}
+            <div className="bg-gradient-to-r from-slate-900 via-blue-900 to-emerald-800 rounded-2xl p-6 text-white shadow-md">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 bg-white/15 px-3 py-1 rounded-full text-xs font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+                    Live Readiness Board • กีฬา 329 ต้านภัยยาเสพติด ครั้งที่ 31
+                  </span>
+                  <h2 className="text-2xl sm:text-3xl font-bold">
+                    ความพร้อมรวมทั้งโครงการ {data.overallProgress.toFixed(1)}%
+                  </h2>
+                  <p className="text-blue-100 text-sm">
+                    รวบรวมความเคลื่อนไหว ข้อความ และภาพถ่ายหน้างานจากกลุ่ม LINE
+                    ของคณะกรรมการและทีมเยาวชนแบบเรียลไทม์
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 shrink-0">
+                  <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2.5 text-center">
+                    <div className="text-2xl font-extrabold tabular-nums">
+                      {data.stats.totalLineLogs}
+                    </div>
+                    <div className="text-[11px] text-blue-100">รายงานจาก LINE</div>
+                  </div>
+                  <div className="bg-white/10 border border-white/15 rounded-xl px-4 py-2.5 text-center">
+                    <div className="text-2xl font-extrabold tabular-nums">
+                      {data.stats.totalPhotos}
+                    </div>
+                    <div className="text-[11px] text-blue-100">ภาพถ่ายหน้างาน</div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 w-full h-3 bg-white/20 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-300 via-emerald-300 to-emerald-400 rounded-full transition-all duration-500"
+                  style={{ width: `${Math.min(100, data.overallProgress)}%` }}
+                />
+              </div>
+
+              {/* 4 Committees Mini Bars */}
+              <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {data.committees.map((c) => (
+                  <div
+                    key={c.id}
+                    className="bg-white/10 border border-white/15 rounded-xl p-3"
+                  >
+                    <div className="flex items-center justify-between text-xs mb-1">
+                      <span className="font-semibold truncate pr-2">
+                        {c.id}: {c.name.replace("คณะ", "")}
+                      </span>
+                      <span className="font-bold tabular-nums">
+                        {c.progress.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-emerald-300 rounded-full"
+                        style={{ width: `${c.progress}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Department Summary Strip */}
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-blue-600" />
+                  สรุปการส่งรายงานจาก LINE แยกตามฝ่าย ({data.departmentBreakdown.length} ฝ่าย)
+                </h3>
+                {selectedDept !== "ALL" && (
+                  <button
+                    onClick={() => setSelectedDept("ALL")}
+                    className="text-xs font-semibold text-blue-600 hover:underline"
+                  >
+                    แสดงทุกฝ่าย
+                  </button>
+                )}
+              </div>
+
+              {data.departmentBreakdown.length === 0 ? (
+                <p className="text-sm text-slate-400 py-4 text-center">
+                  ยังไม่มีรายงานส่งเข้ามาจากกลุ่ม LINE
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {data.departmentBreakdown.map((d) => {
+                    const active = selectedDept === d.department;
+                    return (
+                      <button
+                        key={d.department}
+                        type="button"
+                        onClick={() =>
+                          setSelectedDept(active ? "ALL" : d.department)
+                        }
+                        className={`text-left p-3.5 rounded-xl border transition ${
+                          active
+                            ? "bg-blue-50 border-blue-400 ring-1 ring-blue-400"
+                            : "bg-slate-50/70 border-slate-200 hover:border-blue-300"
+                        }`}
+                      >
+                        <div className="text-xs font-bold text-slate-800 truncate">
+                          {d.department}
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-3 text-xs text-slate-600">
+                          <span className="inline-flex items-center gap-1">
+                            <MessageSquare className="w-3.5 h-3.5 text-blue-600" />
+                            {d.textCount} ข้อความ
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
+                            {d.mediaCount} รูป/ไฟล์
+                          </span>
+                        </div>
+                        <div className="mt-1 text-[11px] text-slate-400 truncate">
+                          ผู้รายงาน: {d.senders.join(", ")}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Filter Bar */}
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 mr-1">
+                <Filter className="w-3.5 h-3.5" />
+                กรองตามคณะทำงาน:
+              </span>
+              <button
+                onClick={() => setSelectedCommittee("ALL")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  selectedCommittee === "ALL"
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                ทั้งหมด ({data.activeTasks.length} ภารกิจที่มีความเคลื่อนไหว)
+              </button>
+              {data.committees.map((c) => (
+                <button
+                  key={c.id}
+                  onClick={() => setSelectedCommittee(c.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    selectedCommittee === c.id
+                      ? "text-white"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                  style={
+                    selectedCommittee === c.id
+                      ? { backgroundColor: c.color }
+                      : undefined
+                  }
+                >
+                  {c.id}: {c.name.replace("คณะ", "")}
+                </button>
+              ))}
+            </div>
+
+            {/* Field Photos Gallery from LINE */}
+            {filteredPhotos.length > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
+                <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
+                  <ImageIcon className="w-4 h-4 text-emerald-600" />
+                  ประมวลภาพความพร้อมหน้างานจาก LINE ({filteredPhotos.length} ภาพ)
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+                  {filteredPhotos.slice(0, 18).map((photo) => (
+                    <a
+                      key={photo.id}
+                      href={photo.fileUrl || "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex flex-col hover:border-blue-400 transition"
+                    >
+                      <div className="aspect-square overflow-hidden bg-slate-200">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={photo.fileUrl || ""}
+                          alt={photo.fileName || "ภาพหน้างาน"}
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                        />
+                      </div>
+                      <div className="p-2 bg-white text-[11px] space-y-0.5">
+                        <div className="font-semibold text-blue-700 truncate">
+                          {photo.matchedTask
+                            ? `${photo.matchedTask.id} ${photo.matchedTask.title}`
+                            : "ภาพจาก LINE"}
+                        </div>
+                        <div className="text-slate-500 truncate">
+                          {photo.senderPerson?.fullName || photo.senderName}
+                          {photo.senderDepartment
+                            ? ` • ${photo.senderDepartment}`
+                            : ""}
+                        </div>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Readiness Task Cards */}
+            <div className="space-y-4">
+              <h3 className="text-base font-bold text-slate-800">
+                ภารกิจการเตรียมพร้อมที่มีความเคลื่อนไหว ({filteredTasks.length} ภารกิจ)
+              </h3>
+
+              {filteredTasks.length === 0 ? (
+                <div className="bg-white rounded-xl border border-dashed border-slate-300 p-12 text-center text-sm text-slate-400">
+                  ยังไม่มีความเคลื่อนไหวในหมวดที่เลือก เมื่อทีมงานส่งข้อความหรือรูปภาพเข้ามาในกลุ่ม LINE
+                  รายการจะปรากฏบนหน้านี้โดยอัตโนมัติครับ
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {filteredTasks.map((task) => {
+                    const taskPhotos = task.evidences.filter((e) =>
+                      e.fileType.startsWith("image/")
+                    );
+                    return (
+                      <div
+                        key={task.id}
+                        className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden flex flex-col"
+                      >
+                        <div className="p-4 border-b border-slate-100 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span
+                                  className="font-mono text-xs font-bold px-2 py-0.5 rounded text-white"
+                                  style={{ backgroundColor: task.committeeColor }}
+                                >
+                                  {task.id}
+                                </span>
+                                <span className="text-xs text-slate-500">
+                                  {task.department}
+                                </span>
+                                <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium">
+                                  {STATUS_LABELS[task.status]}
+                                </span>
+                              </div>
+                              <h4 className="text-base font-bold text-slate-900 mt-1">
+                                {task.title}
+                              </h4>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <div
+                                className="text-xl font-extrabold tabular-nums"
+                                style={{ color: task.committeeColor }}
+                              >
+                                {task.progress}%
+                              </div>
+                              {task.lastRecordedAt && (
+                                <div className="text-[10px] text-slate-400 inline-flex items-center gap-1">
+                                  <Clock className="w-3 h-3 text-emerald-600" />
+                                  {formatThaiDateTimeBE(task.lastRecordedAt)}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Progress bar */}
+                          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${task.progress}%`,
+                                backgroundColor: task.committeeColor,
+                              }}
+                            />
+                          </div>
+
+                          {/* Heads & Teachers */}
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] pt-1">
+                            {task.heads.length > 0 && (
+                              <span className="inline-flex items-center gap-1 text-purple-700">
+                                <Crown className="w-3 h-3 shrink-0" />
+                                <strong>หัวหน้าคณะฯ:</strong>{" "}
+                                {task.heads.slice(0, 2).join(", ")}
+                                {task.heads.length > 2
+                                  ? ` +${task.heads.length - 2}`
+                                  : ""}
+                              </span>
+                            )}
+                            {task.teachers.length > 0 && (
+                              <span className="inline-flex items-center gap-1 text-blue-700">
+                                <Users className="w-3 h-3 shrink-0" />
+                                <strong>ครูผู้รับผิดชอบ:</strong>{" "}
+                                {task.teachers.slice(0, 2).join(", ")}
+                                {task.teachers.length > 2
+                                  ? ` +${task.teachers.length - 2}`
+                                  : ""}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* LINE updates inside this task */}
+                        <div className="p-4 space-y-3 bg-slate-50/50 flex-1">
+                          {task.lineLogs.length > 0 && (
+                            <div className="space-y-2">
+                              <div className="text-xs font-bold text-slate-700">
+                                รายงานล่าสุดจาก LINE ({task.lineLogs.length})
+                              </div>
+                              {task.lineLogs.slice(0, 4).map((log) => (
+                                <div
+                                  key={log.id}
+                                  className="bg-white rounded-lg border border-slate-200 p-2.5 text-xs space-y-1"
+                                >
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-bold text-slate-800">
+                                        {log.senderPerson?.fullName ||
+                                          log.senderName}
+                                      </span>
+                                      {log.senderDepartment && (
+                                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-semibold">
+                                          {log.senderDepartment}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="text-[10px] text-slate-400 tabular-nums">
+                                      {formatThaiDateTimeBE(log.createdAt)}
+                                    </span>
+                                  </div>
+                                  {log.textContent && (
+                                    <p className="text-slate-700 whitespace-pre-wrap">
+                                      {log.textContent}
+                                    </p>
+                                  )}
+                                  {log.fileUrl && (
+                                    <a
+                                      href={log.fileUrl}
+                                      target="_blank"
+                                      rel="noreferrer"
+                                      className="inline-flex items-center gap-1 text-blue-600 hover:underline"
+                                    >
+                                      <ExternalLink className="w-3 h-3" />
+                                      {log.fileName || "เปิดดูไฟล์แนบ"}
+                                    </a>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {/* Task photos strip */}
+                          {taskPhotos.length > 0 && (
+                            <div className="flex items-center gap-2 overflow-x-auto pt-1">
+                              {taskPhotos.slice(0, 6).map((img) => (
+                                <a
+                                  key={img.id}
+                                  href={img.fileUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="w-16 h-16 rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-white"
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={img.fileUrl}
+                                    alt={img.fileName}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

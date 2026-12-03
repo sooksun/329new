@@ -349,6 +349,104 @@ export function getBangkokDateRange(dateStr?: string) {
   return { targetDateStr, thaiDateLabel, startUtc, endUtc };
 }
 
+export interface ResolvedSender {
+  senderPersonId: string | null;
+  senderDepartment: string | null;
+  resolvedName: string | null;
+}
+
+/**
+ * ตรวจสอบว่าผู้ส่ง LINE คือบุคลากร/คณะกรรมการท่านใด และสังกัดฝ่ายใด
+ */
+export async function resolveSenderInfo(
+  lineUserId?: string | null,
+  senderName?: string | null,
+  fallbackDepartment?: string | null
+): Promise<ResolvedSender> {
+  // 1. ค้นหาจาก lineUserId ที่ผูกไว้แล้ว
+  if (lineUserId) {
+    const byLine = await prisma.person.findFirst({
+      where: { lineUserId },
+      include: {
+        assignments: {
+          include: { task: { select: { department: true } } },
+          take: 5,
+        },
+      },
+    });
+    if (byLine) {
+      const depts = Array.from(
+        new Set(byLine.assignments.map((a) => a.task.department))
+      );
+      return {
+        senderPersonId: byLine.id,
+        senderDepartment: depts[0] || byLine.position,
+        resolvedName: byLine.fullName,
+      };
+    }
+
+    // ตรวจสอบประวัติเดิมของ lineUserId นี้เผื่อเคยระบุฝ่ายไว้แล้ว
+    const prevLog = await prisma.lineMessageLog.findFirst({
+      where: { lineUserId, senderDepartment: { not: null } },
+      orderBy: { createdAt: "desc" },
+      select: { senderPersonId: true, senderDepartment: true },
+    });
+    if (prevLog?.senderDepartment) {
+      return {
+        senderPersonId: prevLog.senderPersonId,
+        senderDepartment: prevLog.senderDepartment,
+        resolvedName: null,
+      };
+    }
+  }
+
+  // 2. ลองจับคู่ชื่อ Display Name กับรายชื่อบุคลากร/คณะกรรมการ 56 คน
+  if (senderName && senderName !== "สมาชิก LINE") {
+    const clean = senderName
+      .replace(/^(นาย|นางสาว|นาง|ครู|ว่าที่\s*ร\.ต\.หญิง)\s*/g, "")
+      .trim()
+      .toLowerCase();
+    if (clean.length >= 2) {
+      const allPeople = await prisma.person.findMany({
+        include: {
+          assignments: {
+            include: { task: { select: { department: true } } },
+            take: 3,
+          },
+        },
+      });
+      const matched = allPeople.find((p) => {
+        const pClean = p.fullName
+          .replace(/^(นาย|นางสาว|นาง|ครู|ว่าที่\s*ร\.ต\.หญิง)\s*/g, "")
+          .trim()
+          .toLowerCase();
+        const firstToken = pClean.split(/\s+/)[0];
+        return (
+          pClean.includes(clean) ||
+          clean.includes(pClean) ||
+          (firstToken.length >= 3 && clean.includes(firstToken))
+        );
+      });
+      if (matched) {
+        const depts = Array.from(
+          new Set(matched.assignments.map((a) => a.task.department))
+        );
+        return {
+          senderPersonId: matched.id,
+          senderDepartment: depts[0] || matched.position,
+          resolvedName: matched.fullName,
+        };
+      }
+    }
+  }
+
+  return {
+    senderPersonId: null,
+    senderDepartment: fallbackDepartment || null,
+    resolvedName: null,
+  };
+}
+
 /**
  * ประมวลผลรายงานความเคลื่อนไหวจาก LINE ประจำวัน + สร้างข้อความสรุปสำหรับส่งกลับเข้า LINE
  */
@@ -362,6 +460,9 @@ export async function buildDailyLineReport(dateStr?: string) {
         createdAt: { gte: startUtc, lte: endUtc },
       },
       include: {
+        senderPerson: {
+          select: { id: true, fullName: true, position: true },
+        },
         matchedTask: {
           select: {
             id: true,
