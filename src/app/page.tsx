@@ -1,0 +1,288 @@
+"use client";
+
+import React, { useEffect, useState, useCallback, useMemo } from "react";
+import {
+  LayoutDashboard,
+  Kanban,
+  Search,
+  Plus,
+  RefreshCw,
+  Trophy,
+  Filter,
+} from "lucide-react";
+import DashboardSummary from "@/components/DashboardSummary";
+import KanbanBoard from "@/components/KanbanBoard";
+import TaskDetailModal from "@/components/TaskDetailModal";
+import AddTaskModal from "@/components/AddTaskModal";
+import { ProjectSummaryResponse, TaskItem } from "@/types/project";
+import { TaskStatus } from "@/lib/scoring";
+
+export default function HomePage() {
+  const [data, setData] = useState<ProjectSummaryResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [view, setView] = useState<"dashboard" | "kanban">("dashboard");
+  const [selectedCommitteeId, setSelectedCommitteeId] = useState<string>("ALL");
+  const [selectedPersonId, setSelectedPersonId] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+
+  const fetchProjectData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    else setRefreshing(true);
+
+    try {
+      const res = await fetch("/api/tasks", { cache: "no-store" });
+      if (res.ok) {
+        const json: ProjectSummaryResponse = await res.json();
+        setData(json);
+      }
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchProjectData();
+  }, [fetchProjectData]);
+
+  const handleStatusChange = async (taskId: string, newStatus: TaskStatus) => {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: newStatus }),
+    });
+    if (res.ok) {
+      await fetchProjectData(true);
+    }
+  };
+
+  const handleUpdateDueDate = async (taskId: string, newDueDateIso: string) => {
+    const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dueDate: newDueDateIso }),
+    });
+    if (res.ok) {
+      await fetchProjectData(true);
+    }
+  };
+
+  const filteredTasks = useMemo(() => {
+    if (!data) return [];
+    return data.tasks.filter((t) => {
+      const matchCommittee =
+        selectedCommitteeId === "ALL" || t.committeeId === selectedCommitteeId;
+      const matchPerson =
+        selectedPersonId === "ALL" ||
+        (t.assignments ?? []).some((a) => a.personId === selectedPersonId);
+      const q = searchQuery.trim().toLowerCase();
+      const matchSearch =
+        !q ||
+        t.id.toLowerCase().includes(q) ||
+        t.title.toLowerCase().includes(q) ||
+        t.department.toLowerCase().includes(q) ||
+        (t.assignments ?? []).some((a) =>
+          a.person.fullName.toLowerCase().includes(q)
+        );
+      return matchCommittee && matchPerson && matchSearch;
+    });
+  }, [data, selectedCommitteeId, selectedPersonId, searchQuery]);
+
+  const selectedTask: TaskItem | null = useMemo(() => {
+    if (!data || !selectedTaskId) return null;
+    return data.tasks.find((t) => t.id === selectedTaskId) ?? null;
+  }, [data, selectedTaskId]);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Top Navbar */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-700 to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
+              <Trophy className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                ระบบติดตามโครงการกีฬา 329 พญาไพรเกมส์ 2027
+              </h1>
+              <p className="text-xs text-slate-500">
+                กีฬาชาวจีนยูนนานต้านภัยยาเสพติด • Weighted Milestone & Kanban
+              </p>
+            </div>
+          </div>
+
+          {/* Navigation & Actions */}
+          <div className="flex items-center gap-2">
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button
+                onClick={() => setView("dashboard")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                  view === "dashboard"
+                    ? "bg-white text-blue-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <LayoutDashboard className="w-4 h-4" />
+                แดชบอร์ด
+              </button>
+              <button
+                onClick={() => setView("kanban")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                  view === "kanban"
+                    ? "bg-white text-blue-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Kanban className="w-4 h-4" />
+                คัมบังบอร์ด
+              </button>
+            </div>
+
+            <button
+              onClick={() => setShowAddModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 shadow-xs transition"
+            >
+              <Plus className="w-4 h-4" />
+              <span className="hidden sm:inline">เพิ่มภารกิจ</span>
+            </button>
+
+            <button
+              onClick={() => fetchProjectData(true)}
+              disabled={refreshing}
+              className="p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 transition"
+              title="รีเฟรชข้อมูล"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${refreshing ? "animate-spin text-blue-600" : ""}`}
+              />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+        {loading || !data ? (
+          <div className="flex flex-col items-center justify-center py-24 text-slate-500 gap-3">
+            <RefreshCw className="w-8 h-8 animate-spin text-blue-600" />
+            <p className="text-sm font-medium">กำลังโหลดข้อมูลโครงการ 45 ภารกิจ...</p>
+          </div>
+        ) : view === "dashboard" ? (
+          <DashboardSummary
+            overallProgress={data.overallProgress}
+            statusCounts={data.statusCounts}
+            committees={data.committees}
+            people={data.people ?? []}
+            onSelectCommittee={(cid) => {
+              setSelectedCommitteeId(cid);
+              setView("kanban");
+            }}
+            onSelectTask={(task) => setSelectedTaskId(task.id)}
+            onUpdateDueDate={handleUpdateDueDate}
+          />
+        ) : (
+          <div className="space-y-4">
+            {/* Kanban Filter Bar */}
+            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 mr-1">
+                  <Filter className="w-3.5 h-3.5" />
+                  คณะทำงาน:
+                </span>
+                <button
+                  onClick={() => setSelectedCommitteeId("ALL")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    selectedCommitteeId === "ALL"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  ทั้งหมด ({data.tasks.length})
+                </button>
+                {data.committees.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setSelectedCommitteeId(c.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition inline-flex items-center gap-1.5 ${
+                      selectedCommitteeId === c.id
+                        ? "text-white shadow-xs"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                    style={
+                      selectedCommitteeId === c.id
+                        ? { backgroundColor: c.color }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{
+                        backgroundColor:
+                          selectedCommitteeId === c.id ? "#ffffff" : c.color,
+                      }}
+                    />
+                    {c.id}: {c.name.replace("คณะ", "")} ({c.progress.toFixed(0)}%)
+                  </button>
+                ))}
+              </div>
+
+              {/* Person Filter & Search Input */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+                <select
+                  value={selectedPersonId}
+                  onChange={(e) => setSelectedPersonId(e.target.value)}
+                  className="text-xs sm:text-sm rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 sm:max-w-[210px]"
+                >
+                  <option value="ALL">ผู้รับผิดชอบทุกคน</option>
+                  {(data.people ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.fullName}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="ค้นหารหัส, ชื่องาน, ชื่อครู..."
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <KanbanBoard
+              tasks={filteredTasks}
+              onStatusChange={handleStatusChange}
+              onSelectTask={(task) => setSelectedTaskId(task.id)}
+            />
+          </div>
+        )}
+      </main>
+
+      {/* Modals */}
+      <TaskDetailModal
+        task={selectedTask}
+        people={data?.people ?? []}
+        onClose={() => setSelectedTaskId(null)}
+        onUpdated={() => fetchProjectData(true)}
+      />
+
+      {data && (
+        <AddTaskModal
+          open={showAddModal}
+          committees={data.committees}
+          onClose={() => setShowAddModal(false)}
+          onCreated={() => fetchProjectData(true)}
+        />
+      )}
+    </div>
+  );
+}

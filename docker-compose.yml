@@ -1,0 +1,19 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sports-329new
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - TZ=Asia/Bangkok
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      # เก็บไฟล์รูปภาพและเอกสารยืนยันผลไว้ที่ Host (/DATA/AppData/www/329new/public/uploads)
+      - /DATA/AppData/www/329new/public/uploads:/app/public/uploads

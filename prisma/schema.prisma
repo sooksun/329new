@@ -1,0 +1,78 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Committee {
+  id     String @id
+  name   String
+  weight Float
+  color  String @default("#2563eb")
+  tasks  Task[]
+}
+
+model Task {
+  id                String           @id
+  committeeId       String
+  committee         Committee        @relation(fields: [committeeId], references: [id], onDelete: Cascade)
+  title             String
+  department        String
+  weightInCommittee Float
+  dueDate           DateTime
+  // Status: NOT_STARTED | IN_PROGRESS | COMPLETED | VERIFIED | CANCELLED
+  status            String           @default("NOT_STARTED")
+  progress          Float            @default(0)
+  lastRecordedAt    DateTime?
+  subtasks          Subtask[]
+  evidences         Evidence[]
+  assignments       TaskAssignment[]
+  updatedAt         DateTime         @updatedAt
+}
+
+model Person {
+  id          String           @id
+  fullName    String
+  position    String
+  assignments TaskAssignment[]
+}
+
+model TaskAssignment {
+  id             String @id @default(cuid())
+  taskId         String
+  task           Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  personId       String
+  person         Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+  // COMMITTEE_HEAD = หัวหน้าคณะกรรมการที่รับผิดชอบ | TEACHER = ครูผู้รับผิดชอบ
+  assignmentType String
+  roleTitle      String @default("กรรมการ")
+
+  @@unique([taskId, personId, assignmentType])
+}
+
+model Subtask {
+  id             String  @id @default(cuid())
+  taskId         String
+  task           Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  title          String
+  weight         Float
+  isUnitBased    Boolean @default(false)
+  targetUnits    Int     @default(1)
+  completedUnits Int     @default(0)
+  unitLabel      String  @default("งาน")
+}
+
+model Evidence {
+  id         String   @id @default(cuid())
+  taskId     String
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  fileName   String
+  fileUrl    String
+  fileType   String
+  note       String?
+  uploadedBy String   @default("ทีมงาน/เยาวชน")
+  createdAt  DateTime @default(now())
+}

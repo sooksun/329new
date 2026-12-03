@@ -1,0 +1,15 @@
+node_modules/
+.next/
+out/
+.env
+tsconfig.tsbuildinfo
+next-env.d.ts
+docs/database.txt
+docs/*.zip
+docs/*.docx
+docs/docs/
+docs/sample-code/
+prisma/dev.db
+prisma/dev.db-journal
+public/uploads/*
+!public/uploads/.gitkeep
