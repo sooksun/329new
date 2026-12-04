@@ -7,6 +7,8 @@ export type MediaKind =
   | "pdf"
   | "word"
   | "excel"
+  | "powerpoint"
+  | "archive"
   | "url"
   | "file";
 
@@ -188,6 +190,23 @@ export function getMediaKind(
   ) {
     return "excel";
   }
+  if (
+    ft.includes("presentation") ||
+    ft.includes("powerpoint") ||
+    fn.endsWith(".ppt") ||
+    fn.endsWith(".pptx")
+  ) {
+    return "powerpoint";
+  }
+  if (
+    ft.includes("zip") ||
+    ft.includes("rar") ||
+    fn.endsWith(".zip") ||
+    fn.endsWith(".rar") ||
+    fn.endsWith(".7z")
+  ) {
+    return "archive";
+  }
   return "file";
 }
 
@@ -208,6 +227,10 @@ export function getMediaBadgeMeta(kind: MediaKind): {
       return { label: "Word", badgeClass: "bg-blue-100 text-blue-700" };
     case "excel":
       return { label: "Excel", badgeClass: "bg-green-100 text-green-800" };
+    case "powerpoint":
+      return { label: "PowerPoint", badgeClass: "bg-orange-100 text-orange-800" };
+    case "archive":
+      return { label: "ZIP/บีบอัด", badgeClass: "bg-amber-100 text-amber-800" };
     case "image":
       return { label: "รูปภาพ", badgeClass: "bg-teal-100 text-teal-800" };
     case "video":

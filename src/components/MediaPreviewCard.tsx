@@ -51,8 +51,121 @@ export default function MediaPreviewCard({
   const tiktokId = kind === "tiktok" ? extractTikTokId(fileUrl) : null;
   const gdriveId = kind === "gdrive" ? extractGoogleDriveId(fileUrl) : null;
 
+  const hasVisualBanner =
+    (kind === "youtube" && Boolean(ytId) && showEmbed) ||
+    (kind === "tiktok" && Boolean(tiktokId) && showEmbed) ||
+    (kind === "gdrive" && Boolean(gdriveId) && showEmbed) ||
+    kind === "video" ||
+    kind === "image" ||
+    (kind === "pdf" && showPdfPreview);
+
+  const renderFileLogoBanner = () => {
+    if (hasVisualBanner) return null;
+
+    const logoConfigs: Record<
+      string,
+      { bg: string; boxBg: string; shortText: string; subtitle: string }
+    > = {
+      pdf: {
+        bg: "from-rose-50 to-red-100/80 border-rose-200",
+        boxBg: "bg-red-600 text-white",
+        shortText: "PDF",
+        subtitle: "เอกสาร PDF • คลิกเพื่อเปิดหรือดาวน์โหลด",
+      },
+      word: {
+        bg: "from-blue-50 to-indigo-100/80 border-blue-200",
+        boxBg: "bg-blue-700 text-white",
+        shortText: "W",
+        subtitle: "เอกสาร Microsoft Word (.doc/.docx)",
+      },
+      excel: {
+        bg: "from-emerald-50 to-green-100/80 border-emerald-200",
+        boxBg: "bg-emerald-700 text-white",
+        shortText: "X",
+        subtitle: "ตาราง Microsoft Excel (.xls/.xlsx)",
+      },
+      powerpoint: {
+        bg: "from-orange-50 to-amber-100/80 border-orange-200",
+        boxBg: "bg-orange-600 text-white",
+        shortText: "P",
+        subtitle: "สไลด์ PowerPoint (.ppt/.pptx)",
+      },
+      archive: {
+        bg: "from-amber-50 to-yellow-100/80 border-amber-200",
+        boxBg: "bg-amber-600 text-white",
+        shortText: "ZIP",
+        subtitle: "ไฟล์บีบอัด (.zip/.rar)",
+      },
+      youtube: {
+        bg: "from-red-50 to-rose-100/80 border-red-200",
+        boxBg: "bg-red-600 text-white",
+        shortText: "▶ YT",
+        subtitle: "ลิงก์วิดีโอ YouTube",
+      },
+      tiktok: {
+        bg: "from-slate-900 to-slate-800 border-slate-700",
+        boxBg: "bg-white text-slate-900",
+        shortText: "♪ TT",
+        subtitle: "ลิงก์วิดีโอ TikTok",
+      },
+      gdrive: {
+        bg: "from-emerald-50 to-teal-100/80 border-emerald-200",
+        boxBg: "bg-emerald-600 text-white",
+        shortText: "Drive",
+        subtitle: "Google Drive (รูปภาพ/วิดีโอ/เอกสาร)",
+      },
+      url: {
+        bg: "from-indigo-50 to-blue-100/70 border-indigo-200",
+        boxBg: "bg-indigo-600 text-white",
+        shortText: "LINK",
+        subtitle: "ลิงก์เว็บไซต์ภายนอก",
+      },
+      file: {
+        bg: "from-slate-50 to-slate-100 border-slate-200",
+        boxBg: "bg-slate-700 text-white",
+        shortText: "FILE",
+        subtitle: "ไฟล์เอกสารแนบ",
+      },
+    };
+
+    const cfg = logoConfigs[kind] || logoConfigs.file;
+    const isDark = kind === "tiktok";
+
+    return (
+      <a
+        href={fileUrl}
+        target="_blank"
+        rel="noreferrer"
+        className={`flex items-center gap-3.5 px-4 py-4 bg-gradient-to-r ${cfg.bg} border-b transition hover:opacity-95`}
+      >
+        <div
+          className={`w-12 h-12 rounded-xl ${cfg.boxBg} font-extrabold text-sm tracking-tight flex items-center justify-center shadow-sm shrink-0`}
+        >
+          {cfg.shortText}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div
+            className={`text-xs font-bold truncate ${
+              isDark ? "text-white" : "text-slate-900"
+            }`}
+          >
+            {fileName}
+          </div>
+          <div
+            className={`text-[11px] mt-0.5 ${
+              isDark ? "text-slate-300" : "text-slate-600"
+            }`}
+          >
+            {cfg.subtitle}
+          </div>
+        </div>
+      </a>
+    );
+  };
+
   return (
     <div className="border border-slate-200 rounded-xl bg-white overflow-hidden shadow-2xs flex flex-col">
+      {renderFileLogoBanner()}
       {/* Embedded Preview Area */}
       {kind === "youtube" && ytId && showEmbed && (
         <div className="relative w-full aspect-video bg-black">

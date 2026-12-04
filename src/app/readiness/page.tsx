@@ -418,7 +418,122 @@ export default function ReadinessPage() {
               ))}
             </div>
 
-            {/* Field Media Gallery from LINE (Videos, Photos, YouTube, TikTok, Drive, Docs) */}
+            {/* Latest LINE Text Messages Feed (ALWAYS visible at top with inline task assign + save) */}
+            {filteredTextLogs.length > 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
+                <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-blue-600" />
+                  ข้อความรายงานจากกลุ่ม LINE ({filteredTextLogs.length} ข้อความ)
+                </h3>
+                <div className="space-y-2.5">
+                  {filteredTextLogs.slice(0, 30).map((log) => {
+                    const currentVal =
+                      draftTaskMap[log.id] ?? log.matchedTask?.id ?? "";
+                    const isSaving = savingLogId === log.id;
+                    const isSaved = savedLogId === log.id;
+
+                    return (
+                      <div
+                        key={log.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-3 flex-1 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 font-bold text-[10px] flex items-center justify-center shrink-0">
+                            TEXT
+                          </div>
+                          <div className="space-y-1 flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-slate-900">
+                                {log.senderPerson?.fullName || log.senderName}
+                              </span>
+                              {log.senderDepartment && (
+                                <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
+                                  {log.senderDepartment}
+                                </span>
+                              )}
+                              {log.matchedTask ? (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                                  {log.matchedTask.id}: {log.matchedTask.title}
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
+                                  รอจัดเข้าภารกิจ
+                                </span>
+                              )}
+                              <span className="text-[11px] text-slate-400 tabular-nums">
+                                {formatThaiDateTimeBE(log.createdAt)}
+                              </span>
+                            </div>
+                            {log.textContent && (
+                              <p className="text-slate-800 text-sm whitespace-pre-wrap break-words">
+                                {log.textContent}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
+                          <select
+                            value={currentVal}
+                            onChange={(e) =>
+                              setDraftTaskMap((prev) => ({
+                                ...prev,
+                                [log.id]: e.target.value,
+                              }))
+                            }
+                            className="flex-1 lg:w-64 text-xs rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          >
+                            <option value="">-- เลือกกลุ่มงาน / ภารกิจ --</option>
+                            {data.committees.map((c) => {
+                              const cTasks = (data.allTaskOptions ?? []).filter(
+                                (t) => t.committeeId === c.id
+                              );
+                              if (cTasks.length === 0) return null;
+                              return (
+                                <optgroup
+                                  key={c.id}
+                                  label={`${c.id}: ${c.name}`}
+                                >
+                                  {cTasks.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                      {t.id} — {t.title}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                            })}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => handleAssignTask(log.id)}
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+                              isSaved
+                                ? "bg-emerald-600 text-white"
+                                : "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                            }`}
+                          >
+                            {isSaved ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                บันทึกแล้ว
+                              </>
+                            ) : (
+                              <>
+                                <Save className="w-3.5 h-3.5" />
+                                {isSaving ? "..." : "บันทึก"}
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Field Media Gallery from LINE (Videos, Photos, YouTube, TikTok, Drive, Docs with Logos) */}
             {filteredMedia.length > 0 && (
               <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
                 <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
@@ -492,116 +607,6 @@ export default function ReadinessPage() {
                             type="button"
                             disabled={isSaving}
                             onClick={() => handleAssignTask(item.id)}
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
-                              isSaved
-                                ? "bg-emerald-600 text-white"
-                                : "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                            }`}
-                          >
-                            {isSaved ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                บันทึกแล้ว
-                              </>
-                            ) : (
-                              <>
-                                <Save className="w-3.5 h-3.5" />
-                                {isSaving ? "..." : "บันทึก"}
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Latest LINE Text Messages Feed (ALWAYS visible, with inline task assign + save) */}
-            {filteredTextLogs.length > 0 && (
-              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
-                <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-blue-600" />
-                  ข้อความรายงานจากกลุ่ม LINE ({filteredTextLogs.length} ข้อความ)
-                </h3>
-                <div className="space-y-2.5">
-                  {filteredTextLogs.slice(0, 30).map((log) => {
-                    const currentVal =
-                      draftTaskMap[log.id] ?? log.matchedTask?.id ?? "";
-                    const isSaving = savingLogId === log.id;
-                    const isSaved = savedLogId === log.id;
-
-                    return (
-                      <div
-                        key={log.id}
-                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3"
-                      >
-                        <div className="space-y-1 flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-slate-900">
-                              {log.senderPerson?.fullName || log.senderName}
-                            </span>
-                            {log.senderDepartment && (
-                              <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
-                                {log.senderDepartment}
-                              </span>
-                            )}
-                            {log.matchedTask ? (
-                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
-                                {log.matchedTask.id}: {log.matchedTask.title}
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
-                                รอจัดเข้าภารกิจ
-                              </span>
-                            )}
-                            <span className="text-[11px] text-slate-400 tabular-nums">
-                              {formatThaiDateTimeBE(log.createdAt)}
-                            </span>
-                          </div>
-                          {log.textContent && (
-                            <p className="text-slate-800 text-sm whitespace-pre-wrap break-words">
-                              {log.textContent}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
-                          <select
-                            value={currentVal}
-                            onChange={(e) =>
-                              setDraftTaskMap((prev) => ({
-                                ...prev,
-                                [log.id]: e.target.value,
-                              }))
-                            }
-                            className="flex-1 lg:w-64 text-xs rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          >
-                            <option value="">-- เลือกกลุ่มงาน / ภารกิจ --</option>
-                            {data.committees.map((c) => {
-                              const cTasks = (data.allTaskOptions ?? []).filter(
-                                (t) => t.committeeId === c.id
-                              );
-                              if (cTasks.length === 0) return null;
-                              return (
-                                <optgroup
-                                  key={c.id}
-                                  label={`${c.id}: ${c.name}`}
-                                >
-                                  {cTasks.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                      {t.id} — {t.title}
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              );
-                            })}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={() => handleAssignTask(log.id)}
                             className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
                               isSaved
                                 ? "bg-emerald-600 text-white"
