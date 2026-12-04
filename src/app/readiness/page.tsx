@@ -98,6 +98,7 @@ interface ReadinessResponse {
   activeTasks: ReadinessTask[];
   recentLogs: ReadinessLog[];
   photos: ReadinessLog[];
+  mediaItems?: ReadinessLog[];
 }
 
 export default function ReadinessPage() {
@@ -136,16 +137,33 @@ export default function ReadinessPage() {
     });
   }, [data, selectedCommittee, selectedDept]);
 
-  const filteredPhotos = useMemo(() => {
+  const filteredMedia = useMemo(() => {
     if (!data) return [];
-    return data.photos.filter((p) => {
+    const list = data.mediaItems ?? data.photos ?? [];
+    return list.filter((p) => {
       const matchC =
         selectedCommittee === "ALL" ||
-        p.matchedTask?.committeeId === selectedCommittee;
+        !p.matchedTask ||
+        p.matchedTask.committeeId === selectedCommittee;
       const matchD =
         selectedDept === "ALL" ||
         p.senderDepartment === selectedDept ||
         p.matchedTask?.department === selectedDept;
+      return matchC && matchD;
+    });
+  }, [data, selectedCommittee, selectedDept]);
+
+  const filteredRecentLogs = useMemo(() => {
+    if (!data) return [];
+    return data.recentLogs.filter((l) => {
+      const matchC =
+        selectedCommittee === "ALL" ||
+        !l.matchedTask ||
+        l.matchedTask.committeeId === selectedCommittee;
+      const matchD =
+        selectedDept === "ALL" ||
+        l.senderDepartment === selectedDept ||
+        l.matchedTask?.department === selectedDept;
       return matchC && matchD;
     });
   }, [data, selectedCommittee, selectedDept]);
@@ -224,7 +242,7 @@ export default function ReadinessPage() {
                     <div className="text-2xl font-extrabold tabular-nums">
                       {data.stats.totalPhotos}
                     </div>
-                    <div className="text-[11px] text-blue-100">ภาพถ่ายหน้างาน</div>
+                    <div className="text-[11px] text-blue-100">รูป/วิดีโอ/ไฟล์</div>
                   </div>
                 </div>
               </div>
@@ -359,44 +377,82 @@ export default function ReadinessPage() {
               ))}
             </div>
 
-            {/* Field Photos Gallery from LINE */}
-            {filteredPhotos.length > 0 && (
+            {/* Field Media Gallery from LINE (Videos, Photos, YouTube, TikTok, Drive, Docs) */}
+            {filteredMedia.length > 0 && (
               <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
                 <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
                   <ImageIcon className="w-4 h-4 text-emerald-600" />
-                  ประมวลภาพความพร้อมหน้างานจาก LINE ({filteredPhotos.length} ภาพ)
+                  ประมวลภาพ วิดีโอ และเอกสารหน้างานจาก LINE ({filteredMedia.length} รายการ)
                 </h3>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-                  {filteredPhotos.slice(0, 18).map((photo) => (
-                    <a
-                      key={photo.id}
-                      href={photo.fileUrl || "#"}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="group rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex flex-col hover:border-blue-400 transition"
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredMedia.slice(0, 18).map((item) => (
+                    <MediaPreviewCard
+                      key={item.id}
+                      fileName={
+                        item.matchedTask
+                          ? `[${item.matchedTask.id}] ${item.fileName || item.matchedTask.title}`
+                          : item.fileName || "สื่อจาก LINE"
+                      }
+                      fileUrl={item.fileUrl || "#"}
+                      fileType={item.fileType || "application/octet-stream"}
+                      note={
+                        item.textContent ||
+                        (item.matchedTask
+                          ? item.matchedTask.title
+                          : "ส่งเข้ามาในกลุ่ม LINE (รอจัดหมวดหมู่ภารกิจ)")
+                      }
+                      uploadedBy={`${item.senderPerson?.fullName || item.senderName}${
+                        item.senderDepartment ? ` • ${item.senderDepartment}` : ""
+                      }`}
+                      createdAt={item.createdAt}
+                      defaultExpanded={true}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Latest LINE Feed (including unmatched messages) */}
+            {filteredRecentLogs.length > 0 && filteredTasks.length === 0 && (
+              <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
+                <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-blue-600" />
+                  ความเคลื่อนไหวล่าสุดจากกลุ่ม LINE ({filteredRecentLogs.length} รายการ)
+                </h3>
+                <div className="space-y-2">
+                  {filteredRecentLogs.slice(0, 15).map((log) => (
+                    <div
+                      key={log.id}
+                      className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs flex flex-wrap items-center justify-between gap-2"
                     >
-                      <div className="aspect-square overflow-hidden bg-slate-200">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={photo.fileUrl || ""}
-                          alt={photo.fileName || "ภาพหน้างาน"}
-                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                        />
-                      </div>
-                      <div className="p-2 bg-white text-[11px] space-y-0.5">
-                        <div className="font-semibold text-blue-700 truncate">
-                          {photo.matchedTask
-                            ? `${photo.matchedTask.id} ${photo.matchedTask.title}`
-                            : "ภาพจาก LINE"}
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-slate-800">
+                            {log.senderPerson?.fullName || log.senderName}
+                          </span>
+                          {log.senderDepartment && (
+                            <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-semibold">
+                              {log.senderDepartment}
+                            </span>
+                          )}
+                          {log.matchedTask ? (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                              {log.matchedTask.id}: {log.matchedTask.title}
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
+                              รอจัดเข้าภารกิจ (จัดหมวดได้ที่หน้าหลัก → แท็บ LINE รายวัน)
+                            </span>
+                          )}
                         </div>
-                        <div className="text-slate-500 truncate">
-                          {photo.senderPerson?.fullName || photo.senderName}
-                          {photo.senderDepartment
-                            ? ` • ${photo.senderDepartment}`
-                            : ""}
-                        </div>
+                        {log.textContent && (
+                          <p className="text-slate-700 text-sm">{log.textContent}</p>
+                        )}
                       </div>
-                    </a>
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        {formatThaiDateTimeBE(log.createdAt)}
+                      </span>
+                    </div>
                   ))}
                 </div>
               </div>

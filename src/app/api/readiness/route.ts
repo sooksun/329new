@@ -145,6 +145,7 @@ export async function GET() {
         t.lineLogs.length > 0 || t.evidences.length > 0 || t.progress > 0
     );
 
+    const mediaItems = recentLogs.filter((l) => Boolean(l.fileUrl));
     const photos = recentLogs.filter(
       (l) => l.fileUrl && l.fileType?.startsWith("image/")
     );
@@ -154,7 +155,7 @@ export async function GET() {
       committees: enrichedCommittees,
       stats: {
         totalLineLogs: recentLogs.length,
-        totalPhotos: photos.length,
+        totalPhotos: mediaItems.length,
         activeTasksCount: activeTasks.length,
         totalDepartmentsReporting: departmentBreakdown.length,
       },
@@ -162,6 +163,7 @@ export async function GET() {
       activeTasks,
       recentLogs,
       photos,
+      mediaItems,
     });
   } catch (error) {
     console.error("GET /api/readiness error:", error);
