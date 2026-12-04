@@ -15,6 +15,8 @@ import {
   RefreshCw,
   ExternalLink,
   Filter,
+  Save,
+  Check,
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
@@ -85,6 +87,14 @@ interface ReadinessTask {
   lineLogs: ReadinessLog[];
 }
 
+interface TaskOption {
+  id: string;
+  title: string;
+  department: string;
+  committeeId: string;
+  committeeName: string;
+}
+
 interface ReadinessResponse {
   overallProgress: number;
   committees: ReadinessCommittee[];
@@ -99,6 +109,7 @@ interface ReadinessResponse {
   recentLogs: ReadinessLog[];
   photos: ReadinessLog[];
   mediaItems?: ReadinessLog[];
+  allTaskOptions?: TaskOption[];
 }
 
 export default function ReadinessPage() {
@@ -106,6 +117,9 @@ export default function ReadinessPage() {
   const [loading, setLoading] = useState(true);
   const [selectedCommittee, setSelectedCommittee] = useState("ALL");
   const [selectedDept, setSelectedDept] = useState("ALL");
+  const [draftTaskMap, setDraftTaskMap] = useState<Record<string, string>>({});
+  const [savingLogId, setSavingLogId] = useState<string | null>(null);
+  const [savedLogId, setSavedLogId] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -114,11 +128,37 @@ export default function ReadinessPage() {
       if (res.ok) {
         const json: ReadinessResponse = await res.json();
         setData(json);
+        const nextDrafts: Record<string, string> = {};
+        for (const log of json.recentLogs || []) {
+          nextDrafts[log.id] = log.matchedTask?.id || "";
+        }
+        setDraftTaskMap(nextDrafts);
       }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handleAssignTask = async (logId: string) => {
+    const chosenTaskId = draftTaskMap[logId] || "";
+    setSavingLogId(logId);
+    try {
+      const res = await fetch(`/api/line/logs/${encodeURIComponent(logId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ matchedTaskId: chosenTaskId || null }),
+      });
+      if (res.ok) {
+        setSavedLogId(logId);
+        setTimeout(() => {
+          setSavedLogId((prev) => (prev === logId ? null : prev));
+        }, 2500);
+        await fetchData();
+      }
+    } finally {
+      setSavingLogId(null);
+    }
+  };
 
   useEffect(() => {
     fetchData();
@@ -385,29 +425,94 @@ export default function ReadinessPage() {
                   ประมวลภาพ วิดีโอ และเอกสารหน้างานจาก LINE ({filteredMedia.length} รายการ)
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {filteredMedia.slice(0, 18).map((item) => (
-                    <MediaPreviewCard
-                      key={item.id}
-                      fileName={
-                        item.matchedTask
-                          ? `[${item.matchedTask.id}] ${item.fileName || item.matchedTask.title}`
-                          : item.fileName || "สื่อจาก LINE"
-                      }
-                      fileUrl={item.fileUrl || "#"}
-                      fileType={item.fileType || "application/octet-stream"}
-                      note={
-                        item.textContent ||
-                        (item.matchedTask
-                          ? item.matchedTask.title
-                          : "ส่งเข้ามาในกลุ่ม LINE (รอจัดหมวดหมู่ภารกิจ)")
-                      }
-                      uploadedBy={`${item.senderPerson?.fullName || item.senderName}${
-                        item.senderDepartment ? ` • ${item.senderDepartment}` : ""
-                      }`}
-                      createdAt={item.createdAt}
-                      defaultExpanded={true}
-                    />
-                  ))}
+                  {filteredMedia.slice(0, 30).map((item) => {
+                    const currentVal =
+                      draftTaskMap[item.id] ?? item.matchedTask?.id ?? "";
+                    const isSaving = savingLogId === item.id;
+                    const isSaved = savedLogId === item.id;
+
+                    return (
+                      <div key={item.id} className="flex flex-col gap-2">
+                        <MediaPreviewCard
+                          fileName={
+                            item.matchedTask
+                              ? `[${item.matchedTask.id}] ${item.fileName || item.matchedTask.title}`
+                              : item.fileName || "สื่อจาก LINE"
+                          }
+                          fileUrl={item.fileUrl || "#"}
+                          fileType={item.fileType || "application/octet-stream"}
+                          note={
+                            item.textContent ||
+                            (item.matchedTask
+                              ? item.matchedTask.title
+                              : "ส่งเข้ามาในกลุ่ม LINE (รอจัดหมวดหมู่ภารกิจ)")
+                          }
+                          uploadedBy={`${item.senderPerson?.fullName || item.senderName}${
+                            item.senderDepartment ? ` • ${item.senderDepartment}` : ""
+                          }`}
+                          createdAt={item.createdAt}
+                          defaultExpanded={true}
+                        />
+
+                        {/* เลือกกลุ่มงาน/ภารกิจแล้วบันทึกได้เลย */}
+                        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2">
+                          <select
+                            value={currentVal}
+                            onChange={(e) =>
+                              setDraftTaskMap((prev) => ({
+                                ...prev,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            className="flex-1 min-w-0 text-xs rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            title="เลือกกลุ่มงาน/ภารกิจ"
+                          >
+                            <option value="">-- เลือกกลุ่มงาน / ภารกิจ --</option>
+                            {data.committees.map((c) => {
+                              const cTasks = (data.allTaskOptions ?? []).filter(
+                                (t) => t.committeeId === c.id
+                              );
+                              if (cTasks.length === 0) return null;
+                              return (
+                                <optgroup
+                                  key={c.id}
+                                  label={`${c.id}: ${c.name}`}
+                                >
+                                  {cTasks.map((t) => (
+                                    <option key={t.id} value={t.id}>
+                                      {t.id} — {t.title}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                            })}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => handleAssignTask(item.id)}
+                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+                              isSaved
+                                ? "bg-emerald-600 text-white"
+                                : "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                            }`}
+                          >
+                            {isSaved ? (
+                              <>
+                                <Check className="w-3.5 h-3.5" />
+                                บันทึกแล้ว
+                              </>
+                            ) : (
+                              <>
+                                <Save className="w-3.5 h-3.5" />
+                                {isSaving ? "..." : "บันทึก"}
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

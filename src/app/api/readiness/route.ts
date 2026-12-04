@@ -150,6 +150,16 @@ export async function GET() {
       (l) => l.fileUrl && l.fileType?.startsWith("image/")
     );
 
+    const allTaskOptions = committees.flatMap((c) =>
+      c.tasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        department: t.department,
+        committeeId: c.id,
+        committeeName: c.name,
+      }))
+    );
+
     return NextResponse.json({
       overallProgress,
       committees: enrichedCommittees,
@@ -164,6 +174,7 @@ export async function GET() {
       recentLogs,
       photos,
       mediaItems,
+      allTaskOptions,
     });
   } catch (error) {
     console.error("GET /api/readiness error:", error);
