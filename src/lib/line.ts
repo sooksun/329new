@@ -214,9 +214,9 @@ export async function classifyMessageToTask(
     }
   }
 
-  // 2. ใช้ Gemini AI (ถ้าตั้งค่า GEMINI_API_KEY ใน .env)
-  const geminiKey = process.env.GEMINI_API_KEY;
-  if (geminiKey) {
+  // 2. ใช้ OpenAI (ถ้าตั้งค่า OPENAI_API_KEY ใน .env)
+  const openaiKey = process.env.OPENAI_API_KEY;
+  if (openaiKey) {
     try {
       const taskListText = allTasks
         .map((t) => `${t.id}: ${t.title} (${t.department})`)
@@ -231,26 +231,25 @@ ${taskListText}
 ข้อความจากทีมงาน:
 """${cleaned}"""`;
 
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: "application/json",
-            },
-          }),
-        }
-      );
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${openaiKey}`,
+        },
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+          temperature: 0.1,
+          response_format: { type: "json_object" },
+          messages: [{ role: "user", content: prompt }],
+        }),
+      });
 
       if (res.ok) {
         const data = (await res.json()) as {
-          candidates?: { content?: { parts?: { text?: string }[] } }[];
+          choices?: { message?: { content?: string } }[];
         };
-        const raw = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const raw = data.choices?.[0]?.message?.content || "";
         const parsed = JSON.parse(raw) as {
           taskId?: string;
           confidence?: number;
@@ -270,7 +269,7 @@ ${taskListText}
         }
       }
     } catch (err) {
-      console.warn("Gemini classification fallback to keyword:", err);
+      console.warn("OpenAI classification fallback to keyword:", err);
     }
   }
 

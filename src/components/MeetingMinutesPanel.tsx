@@ -327,9 +327,9 @@ export default function MeetingMinutesPanel({
       setAiFile(null);
       setAiRawText("");
       setNotice(
-        json.engine === "gemini"
-          ? `✨ AI (Gemini) สร้างบันทึกการประชุมและแยก ${m.agendas?.length || 0} วาระเรียบร้อยแล้ว — ตรวจสอบแล้วกด "บันทึกรายงานการประชุม" ได้เลยครับ`
-          : `✨ ระบบแยกโครงสร้างอัตโนมัติ ${m.agendas?.length || 0} วาระเรียบร้อยแล้ว (ใส่ GEMINI_API_KEY ใน .env เพื่อให้ AI เรียบเรียงสำนวนราชการได้สมบูรณ์ยิ่งขึ้น) — ตรวจสอบแล้วกด "บันทึกรายงานการประชุม" ได้เลยครับ`
+        json.engine === "openai"
+          ? `✨ OpenAI (${json.model || "gpt-4o-mini"}) สร้างบันทึกการประชุมและแยก ${m.agendas?.length || 0} วาระเรียบร้อยแล้ว — ตรวจสอบแล้วกด "บันทึกรายงานการประชุม" ได้เลยครับ`
+          : `✨ ระบบแยกโครงสร้างอัตโนมัติ ${m.agendas?.length || 0} วาระเรียบร้อยแล้ว (ใส่ OPENAI_API_KEY ใน .env เพื่อให้ OpenAI เรียบเรียงสำนวนราชการได้สมบูรณ์ยิ่งขึ้น) — ตรวจสอบแล้วกด "บันทึกรายงานการประชุม" ได้เลยครับ`
       );
     } finally {
       setAiGenerating(false);

@@ -42,23 +42,24 @@ async function extractTextFromFile(file: File): Promise<string> {
 }
 
 /**
- * ประมวลผลด้วย Gemini API เพื่อจัดโครงสร้างรายงานการประชุมราชการภาษาไทย
+ * ประมวลผลด้วย OpenAI API (gpt-4o-mini / กำหนดรุ่นได้ผ่าน OPENAI_MODEL)
+ * เพื่อจัดโครงสร้างรายงานการประชุมราชการภาษาไทย
  */
-async function generateWithGemini(
+async function generateWithOpenAI(
   rawText: string,
   allTasks: SimpleTaskRef[]
 ): Promise<GeneratedMeeting | null> {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
 
+  const model = process.env.OPENAI_MODEL || "gpt-4o-mini";
   const taskCatalog = allTasks
     .map((t) => `${t.id}: ${t.title} (${t.department})`)
     .join("\n");
 
-  const prompt = `คุณคือเลขานุการฝ่ายอำนวยการ โครงการจัดการแข่งขันกีฬา 329 ชาวจีนยูนนาน พญาไพรเกมส์ 2027
-จงวิเคราะห์บันทึก/ข้อความดิบจากการประชุมด้านล่าง แล้วเรียบเรียงเป็น "รายงานการประชุมภาษาไทยแบบเป็นทางการ" พร้อมแยกวาระ มติที่ประชุม ฝ่ายรับผิดชอบ และจับคู่รหัสภารกิจ (linkedTaskId) จากรายการภารกิจที่ให้ไว้ (ถ้าวาระใดไม่ตรงภารกิจใดให้ใส่ค่าว่าง "")
-
-ตอบกลับเป็น JSON ตามโครงสร้างนี้เท่านั้น:
+  const systemPrompt = `คุณคือเลขานุการฝ่ายอำนวยการ โครงการจัดการแข่งขันกีฬา 329 ชาวจีนยูนนาน พญาไพรเกมส์ 2027
+หน้าที่ของคุณคือวิเคราะห์บันทึก/ข้อความดิบจากการประชุม แล้วเรียบเรียงเป็น "รายงานการประชุมภาษาไทยแบบเป็นทางการ" พร้อมแยกวาระ มติที่ประชุม ฝ่ายรับผิดชอบ และจับคู่รหัสภารกิจ (linkedTaskId) จากรายการภารกิจที่ให้ไว้ (ถ้าวาระใดไม่ตรงภารกิจใดให้ใส่ค่าว่าง "")
+ตอบกลับเป็น JSON object เท่านั้น ตามโครงสร้างนี้:
 {
   "meetingNo": "ครั้งที่ .../2569",
   "title": "ชื่อเรื่องการประชุม",
@@ -77,9 +78,9 @@ async function generateWithGemini(
       "linkedTaskId": "รหัสภารกิจ เช่น P1-18 หรือค่าว่าง"
     }
   ]
-}
+}`;
 
-รายการภารกิจทั้งหมดของโครงการ (สำหรับจับคู่ linkedTaskId):
+  const userPrompt = `รายการภารกิจทั้งหมดของโครงการ (สำหรับจับคู่ linkedTaskId):
 ${taskCatalog}
 
 ข้อมูลดิบจากการประชุม:
@@ -87,64 +88,67 @@ ${taskCatalog}
 ${rawText.slice(0, 28000)}
 """`;
 
-  const models = ["gemini-2.5-flash", "gemini-2.0-flash"];
-  for (const model of models) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.2,
-              responseMimeType: "application/json",
-            },
-          }),
-        }
-      );
+  try {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+    });
 
-      if (!res.ok) continue;
-      const data = (await res.json()) as {
-        candidates?: { content?: { parts?: { text?: string }[] } }[];
-      };
-      const rawJson = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawJson) continue;
-
-      const parsed = JSON.parse(rawJson) as Partial<GeneratedMeeting>;
-      const validTaskIds = new Set(allTasks.map((t) => t.id));
-
-      return {
-        meetingNo: parsed.meetingNo?.trim() || "ครั้งที่ 1/2569",
-        title:
-          parsed.title?.trim() ||
-          "ประชุมคณะกรรมการอำนวยการและดำเนินงาน กีฬา 329 พญาไพรเกมส์ 2027",
-        location: parsed.location?.trim() || "ห้องประชุมโรงเรียนบ้านพญาไพร",
-        chairperson: parsed.chairperson?.trim() || "นายสุขสันต์ สอนนวล",
-        secretary: parsed.secretary?.trim() || "นายเอกพงศ์ ใจต๊ะ",
-        attendees: parsed.attendees?.trim() || "",
-        summary: parsed.summary?.trim() || "",
-        agendas: Array.isArray(parsed.agendas)
-          ? parsed.agendas.map((a, idx) => {
-              const code = (a.linkedTaskId || "").trim().toUpperCase();
-              return {
-                agendaNo: Number(a.agendaNo) || idx + 1,
-                title: (a.title || `วาระที่ ${idx + 1}`).trim(),
-                detail: (a.detail || "").trim(),
-                resolution: (a.resolution || "").trim(),
-                responsibleDept: (a.responsibleDept || "").trim(),
-                linkedTaskId: validTaskIds.has(code) ? code : "",
-              };
-            })
-          : [],
-      };
-    } catch (err) {
-      console.warn(`Gemini model ${model} failed:`, err);
+    if (!res.ok) {
+      const errText = await res.text();
+      console.warn(`OpenAI API error (${res.status}):`, errText);
+      return null;
     }
-  }
 
-  return null;
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const rawJson = data.choices?.[0]?.message?.content;
+    if (!rawJson) return null;
+
+    const parsed = JSON.parse(rawJson) as Partial<GeneratedMeeting>;
+    const validTaskIds = new Set(allTasks.map((t) => t.id));
+
+    return {
+      meetingNo: parsed.meetingNo?.trim() || "ครั้งที่ 1/2569",
+      title:
+        parsed.title?.trim() ||
+        "ประชุมคณะกรรมการอำนวยการและดำเนินงาน กีฬา 329 พญาไพรเกมส์ 2027",
+      location: parsed.location?.trim() || "ห้องประชุมโรงเรียนบ้านพญาไพร",
+      chairperson: parsed.chairperson?.trim() || "นายสุขสันต์ สอนนวล",
+      secretary: parsed.secretary?.trim() || "นายเอกพงศ์ ใจต๊ะ",
+      attendees: parsed.attendees?.trim() || "",
+      summary: parsed.summary?.trim() || "",
+      agendas: Array.isArray(parsed.agendas)
+        ? parsed.agendas.map((a, idx) => {
+            const code = (a.linkedTaskId || "").trim().toUpperCase();
+            return {
+              agendaNo: Number(a.agendaNo) || idx + 1,
+              title: (a.title || `วาระที่ ${idx + 1}`).trim(),
+              detail: (a.detail || "").trim(),
+              resolution: (a.resolution || "").trim(),
+              responsibleDept: (a.responsibleDept || "").trim(),
+              linkedTaskId: validTaskIds.has(code) ? code : "",
+            };
+          })
+        : [],
+    };
+  } catch (err) {
+    console.warn("OpenAI meeting generation failed:", err);
+    return null;
+  }
 }
 
 /**
@@ -259,10 +263,11 @@ export async function POST(req: NextRequest) {
       orderBy: { id: "asc" },
     });
 
-    const aiResult = await generateWithGemini(combinedText, allTasks);
+    const aiResult = await generateWithOpenAI(combinedText, allTasks);
     if (aiResult) {
       return NextResponse.json({
-        engine: "gemini",
+        engine: "openai",
+        model: process.env.OPENAI_MODEL || "gpt-4o-mini",
         sourceFileName,
         meeting: aiResult,
       });
