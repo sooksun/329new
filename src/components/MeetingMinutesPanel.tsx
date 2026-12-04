@@ -336,6 +336,207 @@ export default function MeetingMinutesPanel({
     }
   };
 
+  const escapeHtml = (str: string) =>
+    str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const handlePrintCleanPdf = () => {
+    const taskTitleMap = new Map(allTasks.map((t) => [t.id, t.title]));
+    const agendasHtml = agendas
+      .filter((a) => a.title.trim() || a.detail.trim() || a.resolution.trim())
+      .map((ag, idx) => {
+        const linkedLabel = ag.linkedTaskId
+          ? `${ag.linkedTaskId} ${taskTitleMap.get(ag.linkedTaskId) || ""}`
+          : "";
+        return `
+          <div class="agenda-block">
+            <div class="agenda-title">วาระที่ ${idx + 1} ${escapeHtml(ag.title || "-")}</div>
+            ${
+              ag.detail.trim()
+                ? `<div class="section-text">${escapeHtml(ag.detail.trim())}</div>`
+                : ""
+            }
+            ${
+              ag.resolution.trim()
+                ? `<div class="resolution-block"><strong>มติที่ประชุม / การมอบหมายงาน / ข้อเสนอแนะ:</strong>\n${escapeHtml(ag.resolution.trim())}</div>`
+                : ""
+            }
+            ${
+              ag.responsibleDept.trim() || linkedLabel
+                ? `<div class="meta-inline">${
+                    ag.responsibleDept.trim()
+                      ? `<strong>ผู้รับผิดชอบ:</strong> ${escapeHtml(ag.responsibleDept.trim())}`
+                      : ""
+                  }${
+                    ag.responsibleDept.trim() && linkedLabel ? " &nbsp;|&nbsp; " : ""
+                  }${
+                    linkedLabel
+                      ? `<strong>ภารกิจในระบบ:</strong> ${escapeHtml(linkedLabel)}`
+                      : ""
+                  }</div>`
+                : ""
+            }
+          </div>
+        `;
+      })
+      .join("\n");
+
+    const html = `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <title>รายงานการประชุม ${escapeHtml(meetingNo)} - ${escapeHtml(title)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: A4; margin: 22mm 20mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Sarabun', 'TH Sarabun New', sans-serif;
+      font-size: 15pt;
+      line-height: 1.65;
+      color: #111111;
+      background: #ffffff;
+      margin: 0;
+      padding: 0;
+    }
+    .doc-header {
+      text-align: center;
+      margin-bottom: 18px;
+      padding-bottom: 12px;
+      border-bottom: 1.5px solid #222;
+    }
+    .doc-header h1 {
+      font-size: 18pt;
+      font-weight: 700;
+      margin: 0 0 4px 0;
+    }
+    .doc-header .subtitle {
+      font-size: 16pt;
+      font-weight: 600;
+      margin: 0 0 4px 0;
+    }
+    .doc-header .submeta {
+      font-size: 14pt;
+      color: #333;
+      margin: 0;
+    }
+    .meta-section {
+      margin-bottom: 18px;
+    }
+    .meta-row {
+      margin-bottom: 4px;
+      white-space: pre-wrap;
+    }
+    .agenda-block {
+      margin-bottom: 16px;
+      page-break-inside: avoid;
+    }
+    .agenda-title {
+      font-size: 15.5pt;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .section-text {
+      white-space: pre-wrap;
+      margin: 4px 0 8px 18px;
+    }
+    .resolution-block {
+      white-space: pre-wrap;
+      margin: 6px 0 6px 18px;
+    }
+    .meta-inline {
+      font-size: 13.5pt;
+      color: #222;
+      margin: 4px 0 0 18px;
+    }
+    .summary-section {
+      margin-top: 20px;
+      padding-top: 12px;
+      border-top: 1px solid #999;
+      white-space: pre-wrap;
+    }
+    .summary-title {
+      font-size: 15.5pt;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .signatures {
+      margin-top: 42px;
+      display: flex;
+      justify-content: space-between;
+      gap: 32px;
+      page-break-inside: avoid;
+    }
+    .sig-box {
+      flex: 1;
+      text-align: center;
+      font-size: 14.5pt;
+    }
+    .sig-line {
+      margin-top: 38px;
+      margin-bottom: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="doc-header">
+    <h1>รายงานการประชุม</h1>
+    <div class="subtitle">${escapeHtml(title)}</div>
+    <p class="submeta">${escapeHtml(meetingNo)} • วันที่ ${escapeHtml(formatThaiDateTimeBE(meetingDate))} • ณ ${escapeHtml(location)}</p>
+  </div>
+
+  <div class="meta-section">
+    <div class="meta-row"><strong>ประธานในที่ประชุม:</strong> ${escapeHtml(chairperson || "-")}</div>
+    <div class="meta-row"><strong>เลขานุการผู้บันทึกรายงาน:</strong> ${escapeHtml(secretary || "-")}</div>
+    ${
+      attendees.trim()
+        ? `<div class="meta-row"><strong>ผู้เข้าร่วมประชุม:</strong> ${escapeHtml(attendees.trim())}</div>`
+        : ""
+    }
+  </div>
+
+  ${agendasHtml}
+
+  ${
+    summary.trim()
+      ? `<div class="summary-section"><div class="summary-title">สรุปการมอบหมายงาน ข้อเสนอแนะ และแนวทางการดำเนินงานขั้นต่อไป</div>${escapeHtml(summary.trim())}</div>`
+      : ""
+  }
+
+  <div class="signatures">
+    <div class="sig-box">
+      <div class="sig-line">ลงชื่อ ....................................................</div>
+      <div>(${escapeHtml(secretary || "........................................")})</div>
+      <div>ผู้บันทึกรายงานการประชุม</div>
+    </div>
+    <div class="sig-box">
+      <div class="sig-line">ลงชื่อ ....................................................</div>
+      <div>(${escapeHtml(chairperson || "........................................")})</div>
+      <div>ผู้ตรวจรายงานการประชุม / ประธาน</div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const printWin = window.open("", "_blank", "width=900,height=1000");
+    if (!printWin) {
+      alert("กรุณาอนุญาต Pop-up ในเบราว์เซอร์เพื่อเปิดหน้าต่างพิมพ์ PDF ครับ");
+      return;
+    }
+    printWin.document.open();
+    printWin.document.write(html);
+    printWin.document.close();
+    printWin.focus();
+    setTimeout(() => {
+      printWin.print();
+    }, 500);
+  };
+
   const updateAgenda = (
     idx: number,
     patch: Partial<AgendaRecord>
@@ -565,11 +766,12 @@ export default function MeetingMinutesPanel({
                   </select>
                   <button
                     type="button"
-                    onClick={() => window.print()}
+                    onClick={handlePrintCleanPdf}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    title="พิมพ์เป็นเอกสาร PDF ข้อความล้วน (ไม่มีช่องกรอกและปุ่ม)"
                   >
                     <Printer className="w-3.5 h-3.5" />
-                    พิมพ์
+                    พิมพ์ PDF
                   </button>
                   {selectedId !== "NEW" && (
                     <button
