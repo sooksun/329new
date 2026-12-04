@@ -26,6 +26,11 @@ export interface PersonItem {
   id: string;
   fullName: string;
   position: string;
+  department?: string | null;
+  username?: string | null;
+  role?: string;
+  lineDisplayName?: string | null;
+  lineUserId?: string | null;
 }
 
 export type AssignmentType = "COMMITTEE_HEAD" | "TEACHER";

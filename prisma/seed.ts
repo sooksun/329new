@@ -1,6 +1,49 @@
 import { PrismaClient } from "@prisma/client";
+import crypto from "crypto";
 
 const prisma = new PrismaClient();
+
+function hashSeedPassword(plain: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(plain, salt, 32).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+const DEFAULT_TEAM_PASSWORD = process.env.DEFAULT_TEAM_PASSWORD || "3292027";
+const ADMIN_IDS = new Set(["T01", "T02", "T04", "T05"]);
+
+const PERSON_DEFAULT_DEPARTMENTS: Record<string, string> = {
+  T01: "1. ฝ่ายอำนวยการ",
+  T02: "1. ฝ่ายอำนวยการ",
+  T03: "4. ฝ่ายพิธีการและประชาสัมพันธ์",
+  T04: "2. ฝ่ายเลขานุการฯ / ฝ่ายดำเนินงาน",
+  T05: "5. ฝ่ายจัดทำสูจิบัตร / 2. ฝ่ายเลขานุการฯ",
+  T06: "12. ฝ่ายบันทึกภาพและวิดีโอ",
+  T07: "9. ฝ่ายการเงิน",
+  T08: "11. ฝ่ายทะเบียน สถิติ สรุปและรายงานผล",
+  T09: "3. ฝ่ายสถานที่",
+  T10: "4. ฝ่ายพิธีการและประชาสัมพันธ์",
+  T11: "3. ฝ่ายสถานที่",
+  T12: "3. ฝ่ายสถานที่ / 5. ฝ่ายสูจิบัตร",
+  T13: "9. ฝ่ายการเงิน",
+  T14: "4. ฝ่ายพิธีการและประชาสัมพันธ์",
+  T15: "9. ฝ่ายการเงิน",
+  T16: "8. ฝ่ายปฏิคม",
+  T17: "6. ฝ่ายจัดทำเกียรติบัตรและของรางวัล",
+  T18: "8. ฝ่ายปฏิคม",
+  T19: "6. ฝ่ายจัดทำเกียรติบัตรและของรางวัล",
+  T20: "12. ฝ่ายบันทึกภาพและวิดีโอ",
+  T21: "3. ฝ่ายสถานที่",
+  T22: "6. ฝ่ายจัดทำเกียรติบัตรและของรางวัล",
+  T23: "3. ฝ่ายสถานที่ / 5. ฝ่ายสูจิบัตร",
+  T24: "7. ฝ่ายปฐมพยาบาล",
+  T25: "11. ฝ่ายทะเบียน สถิติ สรุปและรายงานผล",
+  T26: "7. ฝ่ายปฐมพยาบาล",
+  T27: "8. ฝ่ายปฏิคม",
+  T28: "11. ฝ่ายทะเบียนฯ / 2. ฝ่ายเลขานุการฯ",
+  T29: "7. ฝ่ายปฐมพยาบาล",
+  T30: "10. ฝ่ายรักษาความปลอดภัย",
+};
 
 interface SeedSubtask {
   title: string;
@@ -923,11 +966,47 @@ async function main() {
   }
 
   for (const p of people) {
-    await prisma.person.upsert({
+    const existingPerson = await prisma.person.findUnique({
       where: { id: p.id },
-      update: p,
-      create: p,
+      select: { id: true, passwordHash: true, username: true, department: true },
     });
+
+    const defaultDept =
+      PERSON_DEFAULT_DEPARTMENTS[p.id] ||
+      (p.position.includes("ที่พัก")
+        ? "3. ฝ่ายสถานที่ (ที่พักหมู่บ้าน)"
+        : p.position.includes("ฝ่ายเอกสาร")
+        ? "2. ฝ่ายเลขานุการฯ / ฝ่ายเอกสารหมู่บ้าน"
+        : "13–22. กรรมการ 10 ชนิดกีฬา");
+
+    const username = p.id.toLowerCase();
+    const role = ADMIN_IDS.has(p.id) ? "ADMIN" : "MEMBER";
+
+    if (!existingPerson) {
+      await prisma.person.create({
+        data: {
+          ...p,
+          username,
+          passwordHash: hashSeedPassword(DEFAULT_TEAM_PASSWORD),
+          role,
+          department: defaultDept,
+        },
+      });
+    } else {
+      await prisma.person.update({
+        where: { id: p.id },
+        data: {
+          fullName: p.fullName,
+          position: p.position,
+          role,
+          ...(existingPerson.username ? {} : { username }),
+          ...(existingPerson.passwordHash
+            ? {}
+            : { passwordHash: hashSeedPassword(DEFAULT_TEAM_PASSWORD) }),
+          ...(existingPerson.department ? {} : { department: defaultDept }),
+        },
+      });
+    }
   }
 
   let assignmentCount = 0;

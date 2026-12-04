@@ -24,7 +24,19 @@ export async function GET() {
         },
         orderBy: { id: "asc" },
       }),
-      prisma.person.findMany({ orderBy: { id: "asc" } }),
+      prisma.person.findMany({
+        orderBy: { id: "asc" },
+        select: {
+          id: true,
+          fullName: true,
+          position: true,
+          department: true,
+          username: true,
+          role: true,
+          lineDisplayName: true,
+          lineUserId: true,
+        },
+      }),
     ]);
 
     const enrichedCommittees = committees.map((c) => ({

@@ -35,14 +35,21 @@ model Task {
 }
 
 model Person {
-  id          String           @id
-  fullName    String
-  position    String
-  lineUserId  String?
-  assignments TaskAssignment[]
-  lineLogs    LineMessageLog[]
+  id              String           @id
+  fullName        String
+  position        String
+  department      String?
+  username        String?
+  passwordHash    String?
+  role            String           @default("MEMBER") // ADMIN | MEMBER
+  lineDisplayName String?
+  lineUserId      String?
+  assignments     TaskAssignment[]
+  lineLogs        LineMessageLog[]
 
   @@index([lineUserId])
+  @@index([username])
+  @@index([lineDisplayName])
 }
 
 model TaskAssignment {

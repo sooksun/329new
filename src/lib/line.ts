@@ -357,6 +357,7 @@ export interface ResolvedSender {
 
 /**
  * ตรวจสอบว่าผู้ส่ง LINE คือบุคลากร/คณะกรรมการท่านใด และสังกัดฝ่ายใด
+ * ลำดับการจับคู่: 1) lineUserId -> 2) lineDisplayName (ชื่อใน LINE ที่ผูกไว้) -> 3) ชื่อ-นามสกุลจริง
  */
 export async function resolveSenderInfo(
   lineUserId?: string | null,
@@ -375,46 +376,70 @@ export async function resolveSenderInfo(
       },
     });
     if (byLine) {
+      if (senderName && senderName !== "สมาชิก LINE" && !byLine.lineDisplayName) {
+        await prisma.person
+          .update({
+            where: { id: byLine.id },
+            data: { lineDisplayName: senderName },
+          })
+          .catch(() => {});
+      }
       const depts = Array.from(
         new Set(byLine.assignments.map((a) => a.task.department))
       );
       return {
         senderPersonId: byLine.id,
-        senderDepartment: depts[0] || byLine.position,
+        senderDepartment: byLine.department || depts[0] || byLine.position,
         resolvedName: byLine.fullName,
-      };
-    }
-
-    // ตรวจสอบประวัติเดิมของ lineUserId นี้เผื่อเคยระบุฝ่ายไว้แล้ว
-    const prevLog = await prisma.lineMessageLog.findFirst({
-      where: { lineUserId, senderDepartment: { not: null } },
-      orderBy: { createdAt: "desc" },
-      select: { senderPersonId: true, senderDepartment: true },
-    });
-    if (prevLog?.senderDepartment) {
-      return {
-        senderPersonId: prevLog.senderPersonId,
-        senderDepartment: prevLog.senderDepartment,
-        resolvedName: null,
       };
     }
   }
 
-  // 2. ลองจับคู่ชื่อ Display Name กับรายชื่อบุคลากร/คณะกรรมการ 56 คน
+  // 2. ค้นหาจากช่อง "ชื่อที่อยู่ใน LINE" (lineDisplayName) ที่ผูกไว้ในระบบ
   if (senderName && senderName !== "สมาชิก LINE") {
-    const clean = senderName
+    const trimmedName = senderName.trim();
+    const allPeople = await prisma.person.findMany({
+      include: {
+        assignments: {
+          include: { task: { select: { department: true } } },
+          take: 3,
+        },
+      },
+    });
+
+    const exactLineNameMatch = allPeople.find(
+      (p) =>
+        p.lineDisplayName &&
+        p.lineDisplayName.trim().toLowerCase() === trimmedName.toLowerCase()
+    );
+
+    if (exactLineNameMatch) {
+      // บันทึก lineUserId ลง Person อัตโนมัติ เพื่อให้จำได้ถาวรแม้ภายหลังเปลี่ยนชื่อใน LINE
+      if (lineUserId && !exactLineNameMatch.lineUserId) {
+        await prisma.person
+          .update({
+            where: { id: exactLineNameMatch.id },
+            data: { lineUserId },
+          })
+          .catch(() => {});
+      }
+      const depts = Array.from(
+        new Set(exactLineNameMatch.assignments.map((a) => a.task.department))
+      );
+      return {
+        senderPersonId: exactLineNameMatch.id,
+        senderDepartment:
+          exactLineNameMatch.department || depts[0] || exactLineNameMatch.position,
+        resolvedName: exactLineNameMatch.fullName,
+      };
+    }
+
+    // 3. ลองจับคู่ชื่อ Display Name กับชื่อ-นามสกุลจริงในรายชื่อบุคลากร/คณะกรรมการ
+    const clean = trimmedName
       .replace(/^(นาย|นางสาว|นาง|ครู|ว่าที่\s*ร\.ต\.หญิง)\s*/g, "")
       .trim()
       .toLowerCase();
     if (clean.length >= 2) {
-      const allPeople = await prisma.person.findMany({
-        include: {
-          assignments: {
-            include: { task: { select: { department: true } } },
-            take: 3,
-          },
-        },
-      });
       const matched = allPeople.find((p) => {
         const pClean = p.fullName
           .replace(/^(นาย|นางสาว|นาง|ครู|ว่าที่\s*ร\.ต\.หญิง)\s*/g, "")
@@ -428,15 +453,39 @@ export async function resolveSenderInfo(
         );
       });
       if (matched) {
+        if (lineUserId && !matched.lineUserId) {
+          await prisma.person
+            .update({
+              where: { id: matched.id },
+              data: { lineUserId, lineDisplayName: matched.lineDisplayName || trimmedName },
+            })
+            .catch(() => {});
+        }
         const depts = Array.from(
           new Set(matched.assignments.map((a) => a.task.department))
         );
         return {
           senderPersonId: matched.id,
-          senderDepartment: depts[0] || matched.position,
+          senderDepartment: matched.department || depts[0] || matched.position,
           resolvedName: matched.fullName,
         };
       }
+    }
+  }
+
+  // 4. ตรวจสอบประวัติเดิมของ lineUserId นี้เผื่อเคยระบุฝ่ายไว้แล้ว
+  if (lineUserId) {
+    const prevLog = await prisma.lineMessageLog.findFirst({
+      where: { lineUserId, senderDepartment: { not: null } },
+      orderBy: { createdAt: "desc" },
+      select: { senderPersonId: true, senderDepartment: true },
+    });
+    if (prevLog?.senderDepartment) {
+      return {
+        senderPersonId: prevLog.senderPersonId,
+        senderDepartment: prevLog.senderDepartment,
+        resolvedName: null,
+      };
     }
   }
 

@@ -12,25 +12,34 @@ import {
   Filter,
   MessageSquare,
   Globe,
+  Users,
+  LogIn,
+  UserCheck,
 } from "lucide-react";
 import DashboardSummary from "@/components/DashboardSummary";
 import KanbanBoard from "@/components/KanbanBoard";
 import LineReportPanel from "@/components/LineReportPanel";
+import TeamManagementPanel from "@/components/TeamManagementPanel";
 import TaskDetailModal from "@/components/TaskDetailModal";
 import AddTaskModal from "@/components/AddTaskModal";
-import { ProjectSummaryResponse, TaskItem } from "@/types/project";
+import AuthProfileModal from "@/components/AuthProfileModal";
+import { PersonItem, ProjectSummaryResponse, TaskItem } from "@/types/project";
 import { TaskStatus } from "@/lib/scoring";
 
 export default function HomePage() {
   const [data, setData] = useState<ProjectSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<"dashboard" | "kanban" | "line">("dashboard");
+  const [view, setView] = useState<"dashboard" | "kanban" | "line" | "team">(
+    "dashboard"
+  );
   const [selectedCommitteeId, setSelectedCommitteeId] = useState<string>("ALL");
   const [selectedPersonId, setSelectedPersonId] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [currentUser, setCurrentUser] = useState<PersonItem | null>(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
 
   const fetchProjectData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -50,6 +59,10 @@ export default function HomePage() {
 
   useEffect(() => {
     fetchProjectData();
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { user: null }))
+      .then((json) => setCurrentUser(json.user ?? null))
+      .catch(() => {});
   }, [fetchProjectData]);
 
   const handleStatusChange = async (taskId: string, newStatus: TaskStatus) => {
@@ -155,6 +168,18 @@ export default function HomePage() {
                 <MessageSquare className="w-4 h-4" />
                 LINE รายวัน
               </button>
+              <button
+                onClick={() => setView("team")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                  view === "team"
+                    ? "bg-white text-indigo-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Users className="w-4 h-4" />
+                <span className="hidden sm:inline">ทีมงาน &amp; ผูก LINE</span>
+                <span className="sm:hidden">ทีมงาน</span>
+              </button>
             </div>
 
             <Link
@@ -163,8 +188,36 @@ export default function HomePage() {
               title="เปิดหน้าแสดงความพร้อมการเตรียมงานจาก LINE"
             >
               <Globe className="w-4 h-4" />
-              <span className="hidden md:inline">หน้าความพร้อม</span>
+              <span className="hidden lg:inline">หน้าความพร้อม</span>
             </Link>
+
+            <button
+              onClick={() => setShowAuthModal(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition ${
+                currentUser
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+              title={
+                currentUser
+                  ? `${currentUser.fullName} (คลิกเพื่อผูกชื่อ LINE / เปลี่ยนรหัสผ่าน)`
+                  : "เข้าสู่ระบบทีมงาน"
+              }
+            >
+              {currentUser ? (
+                <>
+                  <UserCheck className="w-4 h-4 text-indigo-600" />
+                  <span className="hidden md:inline max-w-[120px] truncate">
+                    {currentUser.fullName.replace(/^(นาย|นางสาว|นาง|ว่าที่\s*ร\.ต\.หญิง)\s*/, "")}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-4 h-4" />
+                  <span className="hidden md:inline">เข้าสู่ระบบ</span>
+                </>
+              )}
+            </button>
 
             <button
               onClick={() => setShowAddModal(true)}
@@ -215,6 +268,8 @@ export default function HomePage() {
             onOpenTask={(taskId) => setSelectedTaskId(taskId)}
             onProjectUpdated={() => fetchProjectData(true)}
           />
+        ) : view === "team" ? (
+          <TeamManagementPanel onUpdated={() => fetchProjectData(true)} />
         ) : (
           <div className="space-y-4">
             {/* Kanban Filter Bar */}
@@ -314,6 +369,16 @@ export default function HomePage() {
           onCreated={() => fetchProjectData(true)}
         />
       )}
+
+      <AuthProfileModal
+        open={showAuthModal}
+        currentUser={currentUser}
+        onClose={() => setShowAuthModal(false)}
+        onAuthChange={(u) => {
+          setCurrentUser(u);
+          fetchProjectData(true);
+        }}
+      />
     </div>
   );
 }
