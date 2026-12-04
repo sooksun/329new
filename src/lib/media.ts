@@ -1,5 +1,6 @@
 export type MediaKind =
   | "image"
+  | "video"
   | "youtube"
   | "tiktok"
   | "gdrive"
@@ -163,6 +164,9 @@ export function getMediaKind(
   if (ft.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)$/i.test(fn)) {
     return "image";
   }
+  if (ft.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(fn)) {
+    return "video";
+  }
   if (ft.includes("pdf") || fn.endsWith(".pdf")) {
     return "pdf";
   }
@@ -206,6 +210,8 @@ export function getMediaBadgeMeta(kind: MediaKind): {
       return { label: "Excel", badgeClass: "bg-green-100 text-green-800" };
     case "image":
       return { label: "รูปภาพ", badgeClass: "bg-teal-100 text-teal-800" };
+    case "video":
+      return { label: "วิดีโอ", badgeClass: "bg-violet-100 text-violet-800" };
     case "url":
       return { label: "ลิงก์", badgeClass: "bg-indigo-100 text-indigo-700" };
     default:

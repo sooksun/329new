@@ -38,6 +38,9 @@ function extFromContentType(contentType: string, fallbackName?: string): string 
   if (contentType.includes("png")) return ".png";
   if (contentType.includes("webp")) return ".webp";
   if (contentType.includes("gif")) return ".gif";
+  if (contentType.includes("mp4")) return ".mp4";
+  if (contentType.includes("quicktime")) return ".mov";
+  if (contentType.includes("webm")) return ".webm";
   if (contentType.includes("pdf")) return ".pdf";
   if (contentType.includes("wordprocessingml")) return ".docx";
   if (contentType.includes("msword")) return ".doc";
@@ -254,6 +257,44 @@ export async function POST(req: NextRequest) {
             }
           }
 
+          // หากมีรูปภาพ/วิดีโอ/ไฟล์ที่ผู้ส่งเพิ่งส่งมาก่อนหน้านี้ภายใน 5 นาที (ยังไม่มีภารกิจ) ให้ผูกเข้าภารกิจนี้ให้อัตโนมัติ
+          const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
+          const pendingMedia = await prisma.lineMessageLog.findMany({
+            where: {
+              sourceId,
+              matchedTaskId: null,
+              fileUrl: { not: null },
+              createdAt: { gte: fiveMinsAgo },
+              ...(userId ? { lineUserId: userId } : {}),
+            },
+          });
+
+          for (const pm of pendingMedia) {
+            await prisma.lineMessageLog.update({
+              where: { id: pm.id },
+              data: {
+                matchedTaskId: classified.taskId,
+                matchMethod: "context",
+                matchConfidence: 0.85,
+                senderPersonId: pm.senderPersonId || senderInfo.senderPersonId,
+                senderDepartment:
+                  pm.senderDepartment || senderInfo.senderDepartment,
+              },
+            });
+            if (pm.fileUrl) {
+              await prisma.evidence.create({
+                data: {
+                  taskId: classified.taskId,
+                  fileName: pm.fileName || "สื่อจากLINE",
+                  fileUrl: pm.fileUrl,
+                  fileType: pm.fileType || "application/octet-stream",
+                  note: `แนบอัตโนมัติจาก LINE โดย ${senderInfo.resolvedName || senderName}${deptLabel}`,
+                  uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
+                },
+              });
+            }
+          }
+
           await prisma.task.update({
             where: { id: classified.taskId },
             data: { lastRecordedAt: new Date() },
@@ -263,12 +304,16 @@ export async function POST(req: NextRequest) {
             const deptLine = senderInfo.senderDepartment
               ? ` (${senderInfo.senderDepartment})`
               : "";
+            const attachedPendingNote =
+              pendingMedia.length > 0
+                ? `\n📎 ผูกสื่อ/วิดีโอที่เพิ่งส่งมาก่อนหน้านี้เพิ่มอีก ${pendingMedia.length} รายการเข้าภารกิจนี้แล้ว`
+                : "";
             const linkNote = primaryLink
               ? `\n🔗 บันทึกลิงก์ ${primaryLink.label} เข้าหลักฐานเรียบร้อยแล้ว`
-              : `\n📷 หากมีรูปภาพ ไฟล์ PDF/Word/Excel หรือลิงก์ YouTube/TikTok/Drive สามารถส่งต่อในแชทนี้ได้เลยครับ`;
+              : `\n📷 หากมีรูปภาพ วิดีโอ ไฟล์ PDF/Word/Excel หรือลิงก์ YouTube/TikTok/Drive สามารถส่งต่อในแชทนี้ได้เลยครับ`;
             await replyLineMessage(
               replyToken,
-              `✅ บันทึกรายงานเข้าภารกิจ [${classified.taskId}] ${matchedTaskInfo?.title || ""}\n👤 ผู้รายงาน: ${senderInfo.resolvedName || senderName}${deptLine}${linkNote}`
+              `✅ บันทึกรายงานเข้าภารกิจ [${classified.taskId}] ${matchedTaskInfo?.title || ""}\n👤 ผู้รายงาน: ${senderInfo.resolvedName || senderName}${deptLine}${attachedPendingNote}${linkNote}`
             );
           }
         }
@@ -276,27 +321,44 @@ export async function POST(req: NextRequest) {
       }
 
       // ========================================================
-      // 2. รูปภาพ (IMAGE) หรือ ไฟล์เอกสาร (FILE)
+      // 2. รูปภาพ (IMAGE), วิดีโอ (VIDEO) หรือ ไฟล์เอกสาร (FILE)
       // ========================================================
-      if (msg.type === "image" || msg.type === "file") {
+      if (msg.type === "image" || msg.type === "video" || msg.type === "file") {
         const downloaded = await downloadLineContent(msg.id);
         let fileUrl: string | null = null;
         let fileName =
           msg.fileName ||
-          (msg.type === "image" ? `line-photo-${msg.id}.jpg` : `line-file-${msg.id}`);
+          (msg.type === "image"
+            ? `line-photo-${msg.id}.jpg`
+            : msg.type === "video"
+            ? `line-video-${msg.id}.mp4`
+            : `line-file-${msg.id}`);
         let fileType =
-          msg.type === "image" ? "image/jpeg" : "application/octet-stream";
+          msg.type === "image"
+            ? "image/jpeg"
+            : msg.type === "video"
+            ? "video/mp4"
+            : "application/octet-stream";
 
         if (downloaded) {
           fileType = downloaded.contentType;
-          const ext = extFromContentType(fileType, msg.fileName);
+          const ext = extFromContentType(
+            fileType,
+            msg.fileName || (msg.type === "video" ? "video.mp4" : undefined)
+          );
           const safeName = `line-${Date.now()}-${msg.id}${ext}`;
           const uploadDir = path.join(process.cwd(), "public", "uploads");
           await mkdir(uploadDir, { recursive: true });
           await writeFile(path.join(uploadDir, safeName), downloaded.buffer);
           fileUrl = `/uploads/${safeName}`;
           if (!msg.fileName) {
-            fileName = `รูปจากLINE-${new Date().toLocaleDateString("th-TH")}${ext}`;
+            const prefix =
+              msg.type === "video"
+                ? "วิดีโอจากLINE"
+                : msg.type === "image"
+                ? "รูปจากLINE"
+                : "ไฟล์จากLINE";
+            fileName = `${prefix}-${new Date().toLocaleDateString("th-TH")}${ext}`;
           }
         }
 
@@ -352,6 +414,15 @@ export async function POST(req: NextRequest) {
           },
         });
 
+        const mediaEmoji =
+          msg.type === "video" ? "🎬" : msg.type === "image" ? "📷" : "📎";
+        const mediaThai =
+          msg.type === "video"
+            ? "วิดีโอ"
+            : msg.type === "image"
+            ? "รูปภาพ"
+            : "ไฟล์เอกสาร";
+
         if (matchedTaskId && fileUrl) {
           const deptLabel = senderInfo.senderDepartment
             ? ` - ${senderInfo.senderDepartment}`
@@ -376,9 +447,14 @@ export async function POST(req: NextRequest) {
           if (replyToken) {
             await replyLineMessage(
               replyToken,
-              `📎 แนบหลักฐานเข้าภารกิจ [${matchedTaskId}] ${matchedTaskInfo?.title || ""} เรียบร้อยแล้วครับ`
+              `${mediaEmoji} แนบ${mediaThai}เข้าภารกิจ [${matchedTaskId}] ${matchedTaskInfo?.title || ""} เรียบร้อยแล้วครับ`
             );
           }
+        } else if (replyToken) {
+          await replyLineMessage(
+            replyToken,
+            `${mediaEmoji} รับ${mediaThai}และบันทึกลงระบบแล้วครับ\n💡 พิมพ์บอกชื่องานหรือรหัสภารกิจตามมาได้เลย (เช่น "P1-18 สร้างห้องน้ำ" หรือ "พิธีเปิด") ระบบจะผูก${mediaThai}นี้เข้าภารกิจให้อัตโนมัติทันทีครับ`
+          );
         }
       }
     }

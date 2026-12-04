@@ -4,13 +4,16 @@ import path from "path";
 import { prisma } from "@/lib/prisma";
 import { detectLinkInfo } from "@/lib/media";
 
-const MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 
 function inferMimeType(fileName: string, fallbackType: string): string {
   if (fallbackType && fallbackType !== "application/octet-stream") {
     return fallbackType;
   }
   const lower = fileName.toLowerCase();
+  if (lower.endsWith(".mp4") || lower.endsWith(".m4v")) return "video/mp4";
+  if (lower.endsWith(".mov")) return "video/quicktime";
+  if (lower.endsWith(".webm")) return "video/webm";
   if (lower.endsWith(".pdf")) return "application/pdf";
   if (lower.endsWith(".docx"))
     return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";

@@ -694,7 +694,7 @@ export default function TaskDetailModal({
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <input
                     type="file"
-                    accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.csv"
+                    accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.csv"
                     onChange={(e) =>
                       setSelectedFile(e.target.files?.[0] ?? null)
                     }

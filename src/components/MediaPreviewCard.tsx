@@ -90,6 +90,18 @@ export default function MediaPreviewCard({
         </div>
       )}
 
+      {kind === "video" && (
+        <div className="w-full bg-black border-b border-slate-100">
+          <video
+            src={fileUrl}
+            controls
+            playsInline
+            preload="metadata"
+            className="w-full max-h-72 mx-auto"
+          />
+        </div>
+      )}
+
       {kind === "image" && (
         <a
           href={fileUrl}
@@ -135,7 +147,7 @@ export default function MediaPreviewCard({
               : "bg-slate-100 text-slate-600"
           }`}
         >
-          {kind === "youtube" || kind === "tiktok" ? (
+          {kind === "youtube" || kind === "tiktok" || kind === "video" ? (
             <Film className="w-4 h-4" />
           ) : kind === "gdrive" ? (
             <HardDrive className="w-4 h-4" />
