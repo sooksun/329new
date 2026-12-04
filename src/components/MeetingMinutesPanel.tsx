@@ -393,12 +393,12 @@ export default function MeetingMinutesPanel({
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet" />
   <style>
-    @page { size: A4; margin: 22mm 20mm; }
+    @page { size: A4; margin: 18mm 18mm; }
     * { box-sizing: border-box; }
     body {
       font-family: 'Sarabun', 'TH Sarabun New', sans-serif;
-      font-size: 15pt;
-      line-height: 1.65;
+      font-size: 11pt;
+      line-height: 1.55;
       color: #111111;
       background: #ffffff;
       margin: 0;
@@ -406,80 +406,80 @@ export default function MeetingMinutesPanel({
     }
     .doc-header {
       text-align: center;
-      margin-bottom: 18px;
-      padding-bottom: 12px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
       border-bottom: 1.5px solid #222;
     }
     .doc-header h1 {
-      font-size: 18pt;
+      font-size: 14pt;
       font-weight: 700;
-      margin: 0 0 4px 0;
+      margin: 0 0 3px 0;
     }
     .doc-header .subtitle {
-      font-size: 16pt;
+      font-size: 12pt;
       font-weight: 600;
-      margin: 0 0 4px 0;
+      margin: 0 0 3px 0;
     }
     .doc-header .submeta {
-      font-size: 14pt;
+      font-size: 10.5pt;
       color: #333;
       margin: 0;
     }
     .meta-section {
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
     .meta-row {
-      margin-bottom: 4px;
+      margin-bottom: 3px;
       white-space: pre-wrap;
     }
     .agenda-block {
-      margin-bottom: 16px;
+      margin-bottom: 12px;
       page-break-inside: avoid;
     }
     .agenda-title {
-      font-size: 15.5pt;
+      font-size: 11.5pt;
       font-weight: 700;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
     .section-text {
       white-space: pre-wrap;
-      margin: 4px 0 8px 18px;
+      margin: 3px 0 6px 14px;
     }
     .resolution-block {
       white-space: pre-wrap;
-      margin: 6px 0 6px 18px;
+      margin: 4px 0 4px 14px;
     }
     .meta-inline {
-      font-size: 13.5pt;
+      font-size: 10pt;
       color: #222;
-      margin: 4px 0 0 18px;
+      margin: 3px 0 0 14px;
     }
     .summary-section {
-      margin-top: 20px;
-      padding-top: 12px;
+      margin-top: 16px;
+      padding-top: 10px;
       border-top: 1px solid #999;
       white-space: pre-wrap;
     }
     .summary-title {
-      font-size: 15.5pt;
+      font-size: 11.5pt;
       font-weight: 700;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
     .signatures {
-      margin-top: 42px;
+      margin-top: 34px;
       display: flex;
       justify-content: space-between;
-      gap: 32px;
+      gap: 28px;
       page-break-inside: avoid;
     }
     .sig-box {
       flex: 1;
       text-align: center;
-      font-size: 14.5pt;
+      font-size: 11pt;
     }
     .sig-line {
-      margin-top: 38px;
-      margin-bottom: 4px;
+      margin-top: 30px;
+      margin-bottom: 3px;
     }
   </style>
 </head>
