@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { unlink } from "fs/promises";
+import path from "path";
 import { prisma } from "@/lib/prisma";
 
 export async function PATCH(
@@ -55,6 +57,46 @@ export async function PATCH(
     console.error("PATCH /api/line/logs/[id] error:", error);
     return NextResponse.json(
       { error: "ไม่สามารถเปลี่ยนภารกิจของข้อความนี้ได้" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const existing = await prisma.lineMessageLog.findUnique({ where: { id } });
+
+    if (!existing) {
+      return NextResponse.json(
+        { error: "ไม่พบรายการที่ต้องการลบ" },
+        { status: 404 }
+      );
+    }
+
+    await prisma.lineMessageLog.delete({ where: { id } });
+
+    if (existing.fileUrl) {
+      // ลบ Evidence ที่ผูกกับไฟล์เดียวกัน (ถ้ามี)
+      await prisma.evidence.deleteMany({
+        where: { fileUrl: existing.fileUrl },
+      });
+
+      // ลบไฟล์จริงบนดิสก์หากอยู่ใน /uploads/
+      if (existing.fileUrl.startsWith("/uploads/")) {
+        const filePath = path.join(process.cwd(), "public", existing.fileUrl);
+        await unlink(filePath).catch(() => {});
+      }
+    }
+
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("DELETE /api/line/logs/[id] error:", error);
+    return NextResponse.json(
+      { error: "ไม่สามารถลบรายการนี้ได้" },
       { status: 500 }
     );
   }

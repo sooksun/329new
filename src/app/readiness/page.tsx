@@ -17,6 +17,7 @@ import {
   Filter,
   Save,
   Check,
+  Trash2,
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
@@ -120,6 +121,7 @@ export default function ReadinessPage() {
   const [draftTaskMap, setDraftTaskMap] = useState<Record<string, string>>({});
   const [savingLogId, setSavingLogId] = useState<string | null>(null);
   const [savedLogId, setSavedLogId] = useState<string | null>(null);
+  const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -157,6 +159,28 @@ export default function ReadinessPage() {
       }
     } finally {
       setSavingLogId(null);
+    }
+  };
+
+  const handleDeleteLog = async (logId: string, previewLabel: string) => {
+    const ok = window.confirm(
+      `ยืนยันการลบรายการนี้ใช่หรือไม่?\n\n"${previewLabel.slice(0, 80)}"\n\n(ข้อมูลและไฟล์แนบของรายการนี้จะถูกลบออกจากระบบ)`
+    );
+    if (!ok) return;
+
+    setDeletingLogId(logId);
+    try {
+      const res = await fetch(`/api/line/logs/${encodeURIComponent(logId)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        await fetchData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "ลบรายการไม่สำเร็จ");
+      }
+    } finally {
+      setDeletingLogId(null);
     }
   };
 
@@ -530,6 +554,20 @@ export default function ReadinessPage() {
                               </>
                             )}
                           </button>
+                          <button
+                            type="button"
+                            disabled={deletingLogId === log.id}
+                            onClick={() =>
+                              handleDeleteLog(
+                                log.id,
+                                log.textContent || log.fileName || "ข้อความจาก LINE"
+                              )
+                            }
+                            className="p-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-50 shrink-0"
+                            title="ลบรายการนี้"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
                     );
@@ -573,6 +611,12 @@ export default function ReadinessPage() {
                           }`}
                           createdAt={item.createdAt}
                           defaultExpanded={true}
+                          onDelete={() =>
+                            handleDeleteLog(
+                              item.id,
+                              item.fileName || item.textContent || "สื่อจาก LINE"
+                            )
+                          }
                         />
 
                         {/* เลือกกลุ่มงาน/ภารกิจแล้วบันทึกได้เลย */}
