@@ -31,6 +31,7 @@ model Task {
   evidences         Evidence[]
   assignments       TaskAssignment[]
   lineLogs          LineMessageLog[]
+  meetingAgendas    MeetingAgenda[]
   updatedAt         DateTime         @updatedAt
 }
 
@@ -113,4 +114,37 @@ model LineMessageLog {
   @@index([createdAt])
   @@index([sourceId, createdAt])
   @@index([lineUserId])
+}
+
+model Meeting {
+  id          String          @id @default(cuid())
+  meetingNo   String          // เช่น ครั้งที่ 1/2569
+  title       String
+  meetingDate DateTime
+  location    String          @default("ห้องประชุมโรงเรียนบ้านพญาไพร")
+  chairperson String          @default("นายสุขสันต์ สอนนวล")
+  secretary   String          @default("นายเอกพงศ์ ใจต๊ะ")
+  attendees   String?         @db.Text
+  summary     String?         @db.Text
+  status      String          @default("DRAFT") // DRAFT | APPROVED
+  agendas     MeetingAgenda[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([meetingDate])
+}
+
+model MeetingAgenda {
+  id              String  @id @default(cuid())
+  meetingId       String
+  meeting         Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  agendaNo        Int
+  title           String
+  detail          String? @db.Text
+  resolution      String? @db.Text
+  responsibleDept String?
+  linkedTaskId    String?
+  linkedTask      Task?   @relation(fields: [linkedTaskId], references: [id], onDelete: SetNull)
+
+  @@index([meetingId, agendaNo])
 }

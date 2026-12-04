@@ -1,0 +1,700 @@
+"use client";
+
+import React, { useEffect, useState, useCallback } from "react";
+import {
+  FileText,
+  Plus,
+  Save,
+  Trash2,
+  Printer,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  User,
+  Link2,
+  RefreshCw,
+} from "lucide-react";
+import { TaskItem } from "@/types/project";
+import ThaiDateTimePicker, {
+  formatThaiDateTimeBE,
+} from "@/components/ThaiDateTimePicker";
+
+interface AgendaRecord {
+  id?: string;
+  agendaNo: number;
+  title: string;
+  detail: string;
+  resolution: string;
+  responsibleDept: string;
+  linkedTaskId: string;
+  linkedTask?: {
+    id: string;
+    title: string;
+    department: string;
+    progress: number;
+  } | null;
+}
+
+interface MeetingRecord {
+  id: string;
+  meetingNo: string;
+  title: string;
+  meetingDate: string;
+  location: string;
+  chairperson: string;
+  secretary: string;
+  attendees: string | null;
+  summary: string | null;
+  status: "DRAFT" | "APPROVED";
+  agendas: {
+    id: string;
+    agendaNo: number;
+    title: string;
+    detail: string | null;
+    resolution: string | null;
+    responsibleDept: string | null;
+    linkedTaskId: string | null;
+    linkedTask?: {
+      id: string;
+      title: string;
+      department: string;
+      progress: number;
+    } | null;
+  }[];
+  createdAt: string;
+}
+
+interface MeetingMinutesPanelProps {
+  allTasks: TaskItem[];
+  onOpenTask: (taskId: string) => void;
+}
+
+const DEFAULT_AGENDAS: AgendaRecord[] = [
+  {
+    agendaNo: 1,
+    title: "เรื่องที่ประธานแจ้งให้ที่ประชุมทราบ",
+    detail: "",
+    resolution: "",
+    responsibleDept: "1. ฝ่ายอำนวยการ",
+    linkedTaskId: "",
+  },
+  {
+    agendaNo: 2,
+    title: "เรื่องรับรองรายงานการประชุมครั้งที่ผ่านมา",
+    detail: "",
+    resolution: "",
+    responsibleDept: "2. ฝ่ายเลขานุการฯ",
+    linkedTaskId: "",
+  },
+  {
+    agendaNo: 3,
+    title: "เรื่องสืบเนื่องและติดตามความคืบหน้าแต่ละฝ่าย",
+    detail: "",
+    resolution: "",
+    responsibleDept: "",
+    linkedTaskId: "",
+  },
+  {
+    agendaNo: 4,
+    title: "เรื่องเสนอเพื่อพิจารณา",
+    detail: "",
+    resolution: "",
+    responsibleDept: "",
+    linkedTaskId: "",
+  },
+  {
+    agendaNo: 5,
+    title: "เรื่องอื่นๆ",
+    detail: "",
+    resolution: "",
+    responsibleDept: "",
+    linkedTaskId: "",
+  },
+];
+
+export default function MeetingMinutesPanel({
+  allTasks,
+  onOpenTask,
+}: MeetingMinutesPanelProps) {
+  const [meetings, setMeetings] = useState<MeetingRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState<string | "NEW" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Editor state
+  const [meetingNo, setMeetingNo] = useState("ครั้งที่ 1/2569");
+  const [title, setTitle] = useState(
+    "ประชุมคณะกรรมการอำนวยการและดำเนินงาน กีฬา 329 พญาไพรเกมส์ 2027"
+  );
+  const [meetingDate, setMeetingDate] = useState(new Date().toISOString());
+  const [location, setLocation] = useState("ห้องประชุมโรงเรียนบ้านพญาไพร");
+  const [chairperson, setChairperson] = useState("นายสุขสันต์ สอนนวล");
+  const [secretary, setSecretary] = useState("นายเอกพงศ์ ใจต๊ะ");
+  const [attendees, setAttendees] = useState("");
+  const [summary, setSummary] = useState("");
+  const [status, setStatus] = useState<"DRAFT" | "APPROVED">("DRAFT");
+  const [agendas, setAgendas] = useState<AgendaRecord[]>(DEFAULT_AGENDAS);
+
+  const loadMeetings = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/meetings", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        setMeetings(json.meetings || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMeetings();
+  }, [loadMeetings]);
+
+  const openNewMeeting = () => {
+    setSelectedId("NEW");
+    setMeetingNo(`ครั้งที่ ${meetings.length + 1}/2569`);
+    setTitle("ประชุมคณะกรรมการอำนวยการและดำเนินงาน กีฬา 329 พญาไพรเกมส์ 2027");
+    setMeetingDate(new Date().toISOString());
+    setLocation("ห้องประชุมโรงเรียนบ้านพญาไพร");
+    setChairperson("นายสุขสันต์ สอนนวล");
+    setSecretary("นายเอกพงศ์ ใจต๊ะ");
+    setAttendees("");
+    setSummary("");
+    setStatus("DRAFT");
+    setAgendas(DEFAULT_AGENDAS.map((a) => ({ ...a })));
+    setNotice(null);
+  };
+
+  const openExistingMeeting = (m: MeetingRecord) => {
+    setSelectedId(m.id);
+    setMeetingNo(m.meetingNo);
+    setTitle(m.title);
+    setMeetingDate(m.meetingDate);
+    setLocation(m.location);
+    setChairperson(m.chairperson);
+    setSecretary(m.secretary);
+    setAttendees(m.attendees || "");
+    setSummary(m.summary || "");
+    setStatus(m.status);
+    setAgendas(
+      m.agendas.length > 0
+        ? m.agendas.map((a) => ({
+            id: a.id,
+            agendaNo: a.agendaNo,
+            title: a.title,
+            detail: a.detail || "",
+            resolution: a.resolution || "",
+            responsibleDept: a.responsibleDept || "",
+            linkedTaskId: a.linkedTaskId || "",
+            linkedTask: a.linkedTask,
+          }))
+        : DEFAULT_AGENDAS.map((a) => ({ ...a }))
+    );
+    setNotice(null);
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const payload = {
+        meetingNo,
+        title,
+        meetingDate,
+        location,
+        chairperson,
+        secretary,
+        attendees,
+        summary,
+        status,
+        agendas: agendas.map((a, idx) => ({
+          agendaNo: idx + 1,
+          title: a.title,
+          detail: a.detail,
+          resolution: a.resolution,
+          responsibleDept: a.responsibleDept,
+          linkedTaskId: a.linkedTaskId || null,
+        })),
+      };
+
+      const isNew = selectedId === "NEW" || !selectedId;
+      const url = isNew
+        ? "/api/meetings"
+        : `/api/meetings/${encodeURIComponent(selectedId)}`;
+      const method = isNew ? "POST" : "PATCH";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setNotice(`❌ ${json.error || "บันทึกไม่สำเร็จ"}`);
+        return;
+      }
+
+      setNotice("✅ บันทึกรายงานและวาระการประชุมเรียบร้อยแล้ว");
+      await loadMeetings();
+      if (json.meeting?.id) {
+        openExistingMeeting(json.meeting);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("ต้องการลบบันทึกการประชุมนี้ใช่หรือไม่?")) return;
+    const res = await fetch(`/api/meetings/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setSelectedId(null);
+      await loadMeetings();
+    }
+  };
+
+  const updateAgenda = (
+    idx: number,
+    patch: Partial<AgendaRecord>
+  ) => {
+    setAgendas((prev) =>
+      prev.map((item, i) => (i === idx ? { ...item, ...patch } : item))
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="bg-gradient-to-r from-amber-700 via-orange-700 to-blue-900 rounded-2xl p-5 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 bg-white/15 px-3 py-1 rounded-full text-xs font-medium">
+            <FileText className="w-3.5 h-3.5" />
+            งานเลขานุการฝ่ายอำนวยการ • บันทึกและวาระการประชุม
+          </div>
+          <h2 className="text-xl font-bold">
+            ระบบบันทึกการประชุมและติดตามมติที่ประชุม ({meetings.length} ครั้ง)
+          </h2>
+          <p className="text-amber-100 text-xs sm:text-sm">
+            บันทึกวาระการประชุม มติที่ประชุม ฝ่ายรับผิดชอบ และเชื่อมโยงวาระเข้ากับภารกิจทั้ง 45 งานได้โดยตรง
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={openNewMeeting}
+          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-amber-900 text-xs sm:text-sm font-bold hover:bg-amber-50 shadow-sm shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          สร้างบันทึกการประชุมใหม่
+        </button>
+      </div>
+
+      {/* Main Split View */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left List (4 cols) */}
+        <div className="lg:col-span-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold text-slate-800">
+              รายการประชุมทั้งหมด ({meetings.length})
+            </h3>
+            <button
+              type="button"
+              onClick={loadMeetings}
+              className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100"
+              title="รีเฟรช"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+
+          {meetings.length === 0 ? (
+            <div className="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center space-y-2">
+              <p className="text-sm text-slate-500">ยังไม่มีบันทึกการประชุมในระบบ</p>
+              <button
+                type="button"
+                onClick={openNewMeeting}
+                className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                เริ่มบันทึกการประชุมครั้งที่ 1
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {meetings.map((m) => {
+                const isSelected = selectedId === m.id;
+                return (
+                  <div
+                    key={m.id}
+                    onClick={() => openExistingMeeting(m)}
+                    className={`p-3.5 rounded-xl border cursor-pointer transition ${
+                      isSelected
+                        ? "bg-amber-50/70 border-amber-400 ring-1 ring-amber-400"
+                        : "bg-white border-slate-200 hover:border-amber-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-xs font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                        {m.meetingNo}
+                      </span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          m.status === "APPROVED"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {m.status === "APPROVED" ? "รับรองรายงานแล้ว" : "ร่างรายงาน"}
+                      </span>
+                    </div>
+                    <h4 className="text-sm font-bold text-slate-900 line-clamp-2">
+                      {m.title}
+                    </h4>
+                    <div className="mt-2 space-y-0.5 text-[11px] text-slate-500">
+                      <div className="flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-slate-400" />
+                        {formatThaiDateTimeBE(m.meetingDate)}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-slate-400" />
+                        {m.location}
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="inline-flex items-center gap-1">
+                          <User className="w-3 h-3 text-slate-400" />
+                          เลขาฯ: {m.secretary}
+                        </span>
+                        <span className="font-semibold text-blue-700">
+                          {m.agendas.length} วาระ
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Right Editor (8 cols) */}
+        <div className="lg:col-span-8">
+          {!selectedId ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-12 text-center space-y-3">
+              <FileText className="w-10 h-10 text-slate-300 mx-auto" />
+              <p className="text-sm text-slate-500">
+                เลือกบันทึกการประชุมจากด้านซ้าย หรือกดปุ่ม{" "}
+                <strong>&quot;สร้างบันทึกการประชุมใหม่&quot;</strong> เพื่อนำวาระการประชุมเข้าสู่ระบบ
+              </p>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleSave}
+              className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden"
+            >
+              {/* Editor Top Bar */}
+              <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-slate-900">
+                  {selectedId === "NEW"
+                    ? "สร้างบันทึกการประชุมใหม่"
+                    : `แก้ไขบันทึกการประชุม (${meetingNo})`}
+                </h3>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={status}
+                    onChange={(e) =>
+                      setStatus(e.target.value as "DRAFT" | "APPROVED")
+                    }
+                    className="text-xs font-semibold rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                  >
+                    <option value="DRAFT">สถานะ: ร่างรายงาน</option>
+                    <option value="APPROVED">สถานะ: รับรองรายงานแล้ว</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    พิมพ์
+                  </button>
+                  {selectedId !== "NEW" && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(selectedId)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      title="ลบบันทึกการประชุม"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="p-5 space-y-5">
+                {notice && (
+                  <div className="text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-3 py-2">
+                    {notice}
+                  </div>
+                )}
+
+                {/* Meeting Metadata */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      ครั้งที่ประชุม *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={meetingNo}
+                      onChange={(e) => setMeetingNo(e.target.value)}
+                      placeholder="เช่น ครั้งที่ 1/2569"
+                      className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      ชื่อเรื่องการประชุม *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      วันและเวลาประชุม (พ.ศ.)
+                    </label>
+                    <ThaiDateTimePicker
+                      value={meetingDate}
+                      onChange={(iso) => setMeetingDate(iso)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      สถานที่ประชุม
+                    </label>
+                    <input
+                      type="text"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      ประธานในที่ประชุม
+                    </label>
+                    <input
+                      type="text"
+                      value={chairperson}
+                      onChange={(e) => setChairperson(e.target.value)}
+                      className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      เลขานุการ / ผู้บันทึกรายงาน
+                    </label>
+                    <input
+                      type="text"
+                      value={secretary}
+                      onChange={(e) => setSecretary(e.target.value)}
+                      className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    รายชื่อผู้เข้าร่วมประชุม (พิมพ์เรียงบรรทัดหรือคั่นด้วยจุลภาค)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={attendees}
+                    onChange={(e) => setAttendees(e.target.value)}
+                    placeholder="เช่น นายสุขสันต์ สอนนวล, นางสาวปรียนันท์ ทิพากร, นายชาญณรงค์ โลดแจ้ง, ..."
+                    className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                </div>
+
+                {/* Agendas Section */}
+                <div className="pt-4 border-t border-slate-200 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-slate-900">
+                      วาระการประชุมและมติที่ประชุม ({agendas.length} วาระ)
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAgendas((prev) => [
+                          ...prev,
+                          {
+                            agendaNo: prev.length + 1,
+                            title: "",
+                            detail: "",
+                            resolution: "",
+                            responsibleDept: "",
+                            linkedTaskId: "",
+                          },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      เพิ่มวาระการประชุม
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    {agendas.map((ag, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5"
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-900 text-xs font-bold shrink-0">
+                            วาระที่ {idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            value={ag.title}
+                            onChange={(e) =>
+                              updateAgenda(idx, { title: e.target.value })
+                            }
+                            placeholder="หัวข้อวาระการประชุม..."
+                            className="flex-1 text-sm font-semibold rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAgendas((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="p-1.5 text-slate-400 hover:text-rose-600"
+                            title="ลบวาระนี้"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={ag.detail}
+                          onChange={(e) =>
+                            updateAgenda(idx, { detail: e.target.value })
+                          }
+                          placeholder="รายละเอียดการนำเสนอ / ข้ออภิปรายในที่ประชุม..."
+                          className="w-full text-xs rounded-lg border border-slate-300 bg-white px-3 py-2"
+                        />
+
+                        <textarea
+                          rows={2}
+                          value={ag.resolution}
+                          onChange={(e) =>
+                            updateAgenda(idx, { resolution: e.target.value })
+                          }
+                          placeholder="มติที่ประชุม / ข้อสั่งการ..."
+                          className="w-full text-xs rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-2"
+                        />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <input
+                            type="text"
+                            value={ag.responsibleDept}
+                            onChange={(e) =>
+                              updateAgenda(idx, {
+                                responsibleDept: e.target.value,
+                              })
+                            }
+                            placeholder="ฝ่ายรับผิดชอบตามมติ (เช่น 3. ฝ่ายสถานที่)"
+                            className="text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                          />
+                          <div className="flex items-center gap-1.5">
+                            <Link2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                            <select
+                              value={ag.linkedTaskId}
+                              onChange={(e) =>
+                                updateAgenda(idx, {
+                                  linkedTaskId: e.target.value,
+                                })
+                              }
+                              className="flex-1 text-xs rounded-lg border border-blue-200 bg-white px-2 py-1.5"
+                            >
+                              <option value="">
+                                -- ผูกวาระเข้ากับภารกิจในระบบ (ไม่บังคับ) --
+                              </option>
+                              {allTasks.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.id}: {t.title} ({t.progress}%)
+                                </option>
+                              ))}
+                            </select>
+                            {ag.linkedTaskId && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenTask(ag.linkedTaskId)}
+                                className="px-2 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 shrink-0"
+                              >
+                                เปิดงาน
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    สรุปภาพรวม / หมายเหตุปิดประชุม
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    placeholder="เช่น ปิดประชุมเวลา 16.30 น. นัดติดตามความคืบหน้าครั้งถัดไปวันที่..."
+                    className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2"
+                  />
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-amber-600 text-white text-sm font-bold hover:bg-amber-700 disabled:opacity-50 shadow-xs"
+                >
+                  {saving ? (
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                  ) : status === "APPROVED" ? (
+                    <CheckCircle2 className="w-4 h-4" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  {saving ? "กำลังบันทึก..." : "บันทึกรายงานการประชุม"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

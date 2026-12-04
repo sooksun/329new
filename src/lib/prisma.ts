@@ -7,7 +7,8 @@ const hasCurrentModels = (client?: PrismaClient) =>
     client &&
       "person" in client &&
       "taskAssignment" in client &&
-      "lineMessageLog" in client
+      "lineMessageLog" in client &&
+      "meeting" in client
   );
 
 export const prisma = hasCurrentModels(globalForPrisma.prisma)

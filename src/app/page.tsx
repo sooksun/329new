@@ -15,11 +15,13 @@ import {
   Users,
   LogIn,
   UserCheck,
+  FileText,
 } from "lucide-react";
 import DashboardSummary from "@/components/DashboardSummary";
 import KanbanBoard from "@/components/KanbanBoard";
 import LineReportPanel from "@/components/LineReportPanel";
 import TeamManagementPanel from "@/components/TeamManagementPanel";
+import MeetingMinutesPanel from "@/components/MeetingMinutesPanel";
 import TaskDetailModal from "@/components/TaskDetailModal";
 import AddTaskModal from "@/components/AddTaskModal";
 import AuthProfileModal from "@/components/AuthProfileModal";
@@ -30,9 +32,9 @@ export default function HomePage() {
   const [data, setData] = useState<ProjectSummaryResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<"dashboard" | "kanban" | "line" | "team">(
-    "dashboard"
-  );
+  const [view, setView] = useState<
+    "dashboard" | "kanban" | "line" | "meetings" | "team"
+  >("dashboard");
   const [selectedCommitteeId, setSelectedCommitteeId] = useState<string>("ALL");
   const [selectedPersonId, setSelectedPersonId] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -169,6 +171,18 @@ export default function HomePage() {
                 LINE รายวัน
               </button>
               <button
+                onClick={() => setView("meetings")}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                  view === "meetings"
+                    ? "bg-white text-amber-700 shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <FileText className="w-4 h-4" />
+                <span className="hidden sm:inline">บันทึกการประชุม</span>
+                <span className="sm:hidden">ประชุม</span>
+              </button>
+              <button
                 onClick={() => setView("team")}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
                   view === "team"
@@ -267,6 +281,11 @@ export default function HomePage() {
             people={data.people ?? []}
             onOpenTask={(taskId) => setSelectedTaskId(taskId)}
             onProjectUpdated={() => fetchProjectData(true)}
+          />
+        ) : view === "meetings" ? (
+          <MeetingMinutesPanel
+            allTasks={data.tasks}
+            onOpenTask={(taskId) => setSelectedTaskId(taskId)}
           />
         ) : view === "team" ? (
           <TeamManagementPanel onUpdated={() => fetchProjectData(true)} />
