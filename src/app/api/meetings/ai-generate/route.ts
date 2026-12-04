@@ -43,11 +43,12 @@ async function extractTextFromFile(file: File): Promise<string> {
 
 /**
  * ประมวลผลด้วย OpenAI API (gpt-4o-mini / กำหนดรุ่นได้ผ่าน OPENAI_MODEL)
- * เพื่อจัดโครงสร้างรายงานการประชุมราชการภาษาไทย
+ * เพื่อจัดโครงสร้างรายงานการประชุมราชการภาษาไทยแบบละเอียด
  */
 async function generateWithOpenAI(
   rawText: string,
-  allTasks: SimpleTaskRef[]
+  allTasks: SimpleTaskRef[],
+  allPeople: { fullName: string; department: string | null; position: string }[]
 ): Promise<GeneratedMeeting | null> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) return null;
@@ -56,9 +57,37 @@ async function generateWithOpenAI(
   const taskCatalog = allTasks
     .map((t) => `${t.id}: ${t.title} (${t.department})`)
     .join("\n");
+  const peopleCatalog = allPeople
+    .map((p) => `- ${p.fullName} (${p.department || p.position})`)
+    .join("\n");
 
-  const systemPrompt = `คุณคือเลขานุการฝ่ายอำนวยการ โครงการจัดการแข่งขันกีฬา 329 ชาวจีนยูนนาน พญาไพรเกมส์ 2027
-หน้าที่ของคุณคือวิเคราะห์บันทึก/ข้อความดิบจากการประชุม แล้วเรียบเรียงเป็น "รายงานการประชุมภาษาไทยแบบเป็นทางการ" พร้อมแยกวาระ มติที่ประชุม ฝ่ายรับผิดชอบ และจับคู่รหัสภารกิจ (linkedTaskId) จากรายการภารกิจที่ให้ไว้ (ถ้าวาระใดไม่ตรงภารกิจใดให้ใส่ค่าว่าง "")
+  const systemPrompt = `คุณคือเลขานุการฝ่ายอำนวยการมืออาชีพ โครงการจัดการแข่งขันกีฬา 329 ชาวจีนยูนนาน พญาไพรเกมส์ 2027
+หน้าที่ของคุณคือวิเคราะห์บันทึก/ข้อความดิบ/บทสนทนาจากการประชุม แล้วเรียบเรียงเป็น "รายงานการประชุมภาษาไทยแบบเป็นทางการและละเอียดครบถ้วน" โดยต้องไม่ตัดทอนสาระสำคัญ ตัวเลข งบประมาณ วันเวลา ชื่อผู้พูด หรือประเด็นที่ถกเถียง
+
+ข้อกำหนดสำคัญของแต่ละส่วน:
+1. ในแต่ละวาระ (agendas[].detail):
+   - เขียนสรุป "รายละเอียดการสนทนาและการอภิปราย" อย่างละเอียดเป็นข้อๆ (1. 2. 3. ...) ระบุประเด็นที่ประธาน/ผู้เข้าร่วมประชุมเสนอ ปัญหาอุปสรรค ตัวเลขสำคัญ และข้อมูลประกอบที่พูดถึงจริงในข้อความต้นฉบับ
+2. ในแต่ละวาระ (agendas[].resolution):
+   - เขียนแบ่งหัวข้อย่อยชัดเจน 3 ส่วน:
+     • มติที่ประชุม: ...
+     • การมอบหมายงาน (ใครทำอะไร): ระบุเป็นข้อๆ ว่ามอบหมายงานอะไร ให้ใคร (ชื่อบุคคล/ฝ่าย) ต้องทำอะไร และกำหนดส่ง/เป้าหมายเมื่อไหร่
+     • ข้อเสนอแนะเพิ่มเติม: ให้ข้อเสนอแนะเชิงปฏิบัติเพื่อให้งานสำเร็จราบรื่นและลดความเสี่ยง
+3. ในส่วนสรุปภาพรวม (summary):
+   - ต้องสรุปครบทั้ง 3 หัวข้อใหญ่โดยเขียนเป็นรายข้อเรียงลำดับ 1. 2. 3. 4. 5. ... ชัดเจน:
+     [สรุปการมอบหมายงานสำคัญในการประชุมครั้งนี้]
+     1. ... (ผู้รับผิดชอบ: ... | สิ่งที่ต้องดำเนินการ: ...)
+     2. ...
+     [ข้อเสนอแนะเชิงบริหารและข้อควรระวัง]
+     1. ...
+     2. ...
+     [แนวทางการดำเนินงานขั้นต่อไป (Next Steps)]
+     1. ...
+     2. ...
+     3. ...
+     4. ...
+     5. ...
+4. จับคู่รหัสภารกิจ (linkedTaskId) จากรายการภารกิจ 45 งานที่ให้ไว้ (ถ้าวาระใดไม่ตรงให้ใส่ค่าว่าง "") และใช้ชื่อบุคคล/ฝ่ายให้สอดคล้องกับรายชื่อคณะกรรมการในระบบ
+
 ตอบกลับเป็น JSON object เท่านั้น ตามโครงสร้างนี้:
 {
   "meetingNo": "ครั้งที่ .../2569",
@@ -66,26 +95,29 @@ async function generateWithOpenAI(
   "location": "สถานที่ประชุม (ถ้าไม่ระบุใส่ ห้องประชุมโรงเรียนบ้านพญาไพร)",
   "chairperson": "ชื่อประธานในที่ประชุม (ถ้าไม่ระบุใส่ นายสุขสันต์ สอนนวล)",
   "secretary": "ชื่อเลขานุการผู้บันทึก (ถ้าไม่ระบุใส่ นายเอกพงศ์ ใจต๊ะ)",
-  "attendees": "รายชื่อผู้เข้าร่วมประชุม",
-  "summary": "สรุปภาพรวม / ข้อสั่งการสำคัญ / เวลาปิดประชุม",
+  "attendees": "รายชื่อผู้เข้าร่วมประชุมทั้งหมดที่ปรากฏในข้อความ",
+  "summary": "สรุปการมอบหมายงาน + ข้อเสนอแนะ + แนวทางดำเนินงานขั้นต่อไป เขียนเป็นรายข้อ 1. 2. 3. 4. 5.",
   "agendas": [
     {
       "agendaNo": 1,
       "title": "หัวข้อวาระ",
-      "detail": "สรุปสาระสำคัญและรายละเอียดการอภิปราย",
-      "resolution": "มติที่ประชุม / แนวทางปฏิบัติ",
-      "responsibleDept": "ฝ่ายรับผิดชอบ",
+      "detail": "รายละเอียดการสนทนาและการอภิปรายอย่างละเอียดเป็นข้อๆ",
+      "resolution": "มติที่ประชุม + การมอบหมายงาน (มอบหมายงานอะไร ให้ใคร ทำอะไร) + ข้อเสนอแนะ",
+      "responsibleDept": "ฝ่ายและชื่อผู้รับผิดชอบหลัก",
       "linkedTaskId": "รหัสภารกิจ เช่น P1-18 หรือค่าว่าง"
     }
   ]
 }`;
 
-  const userPrompt = `รายการภารกิจทั้งหมดของโครงการ (สำหรับจับคู่ linkedTaskId):
+  const userPrompt = `รายชื่อคณะกรรมการและบุคลากรในระบบ (ใช้อ้างอิงชื่อและฝ่ายให้ถูกต้อง):
+${peopleCatalog}
+
+รายการภารกิจทั้งหมดของโครงการ (สำหรับจับคู่ linkedTaskId):
 ${taskCatalog}
 
 ข้อมูลดิบจากการประชุม:
 """
-${rawText.slice(0, 28000)}
+${rawText.slice(0, 32000)}
 """`;
 
   try {
@@ -97,7 +129,8 @@ ${rawText.slice(0, 28000)}
       },
       body: JSON.stringify({
         model,
-        temperature: 0.2,
+        temperature: 0.25,
+        max_tokens: 4096,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: systemPrompt },
@@ -258,12 +291,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const allTasks = await prisma.task.findMany({
-      select: { id: true, title: true, department: true },
-      orderBy: { id: "asc" },
-    });
+    const [allTasks, allPeople] = await Promise.all([
+      prisma.task.findMany({
+        select: { id: true, title: true, department: true },
+        orderBy: { id: "asc" },
+      }),
+      prisma.person.findMany({
+        select: { fullName: true, department: true, position: true },
+        orderBy: { id: "asc" },
+      }),
+    ]);
 
-    const aiResult = await generateWithOpenAI(combinedText, allTasks);
+    const aiResult = await generateWithOpenAI(combinedText, allTasks, allPeople);
     if (aiResult) {
       return NextResponse.json({
         engine: "openai",

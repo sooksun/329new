@@ -740,23 +740,23 @@ export default function MeetingMinutesPanel({
                         </div>
 
                         <textarea
-                          rows={2}
+                          rows={4}
                           value={ag.detail}
                           onChange={(e) =>
                             updateAgenda(idx, { detail: e.target.value })
                           }
-                          placeholder="รายละเอียดการนำเสนอ / ข้ออภิปรายในที่ประชุม..."
-                          className="w-full text-xs rounded-lg border border-slate-300 bg-white px-3 py-2"
+                          placeholder="รายละเอียดการสนทนา การนำเสนอ และข้ออภิปรายในที่ประชุม..."
+                          className="w-full text-xs leading-relaxed rounded-lg border border-slate-300 bg-white px-3 py-2"
                         />
 
                         <textarea
-                          rows={2}
+                          rows={4}
                           value={ag.resolution}
                           onChange={(e) =>
                             updateAgenda(idx, { resolution: e.target.value })
                           }
-                          placeholder="มติที่ประชุม / ข้อสั่งการ..."
-                          className="w-full text-xs rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-2"
+                          placeholder="มติที่ประชุม • การมอบหมายงาน (ใครทำอะไร) • ข้อเสนอแนะ..."
+                          className="w-full text-xs leading-relaxed rounded-lg border border-emerald-300 bg-emerald-50/40 px-3 py-2"
                         />
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -809,14 +809,14 @@ export default function MeetingMinutesPanel({
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    สรุปภาพรวม / หมายเหตุปิดประชุม
+                    สรุปการมอบหมายงาน • ข้อเสนอแนะ • แนวทางการดำเนินงานขั้นต่อไป (1, 2, 3, 4, 5...)
                   </label>
                   <textarea
-                    rows={2}
+                    rows={8}
                     value={summary}
                     onChange={(e) => setSummary(e.target.value)}
-                    placeholder="เช่น ปิดประชุมเวลา 16.30 น. นัดติดตามความคืบหน้าครั้งถัดไปวันที่..."
-                    className="w-full text-sm rounded-lg border border-slate-300 px-3 py-2"
+                    placeholder="สรุปการมอบหมายงาน ข้อเสนอแนะ และแนวทางดำเนินงานขั้นต่อไปเป็นข้อ 1. 2. 3. 4. 5."
+                    className="w-full text-sm leading-relaxed rounded-lg border border-slate-300 px-3 py-2"
                   />
                 </div>
               </div>
