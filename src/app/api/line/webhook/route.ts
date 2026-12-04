@@ -299,24 +299,8 @@ export async function POST(req: NextRequest) {
             where: { id: classified.taskId },
             data: { lastRecordedAt: new Date() },
           });
-
-          if (replyToken) {
-            const deptLine = senderInfo.senderDepartment
-              ? ` (${senderInfo.senderDepartment})`
-              : "";
-            const attachedPendingNote =
-              pendingMedia.length > 0
-                ? `\n📎 ผูกสื่อ/วิดีโอที่เพิ่งส่งมาก่อนหน้านี้เพิ่มอีก ${pendingMedia.length} รายการเข้าภารกิจนี้แล้ว`
-                : "";
-            const linkNote = primaryLink
-              ? `\n🔗 บันทึกลิงก์ ${primaryLink.label} เข้าหลักฐานเรียบร้อยแล้ว`
-              : `\n📷 หากมีรูปภาพ วิดีโอ ไฟล์ PDF/Word/Excel หรือลิงก์ YouTube/TikTok/Drive สามารถส่งต่อในแชทนี้ได้เลยครับ`;
-            await replyLineMessage(
-              replyToken,
-              `✅ บันทึกรายงานเข้าภารกิจ [${classified.taskId}] ${matchedTaskInfo?.title || ""}\n👤 ผู้รายงาน: ${senderInfo.resolvedName || senderName}${deptLine}${attachedPendingNote}${linkNote}`
-            );
-          }
         }
+        // โหมดบันทึกเงียบ (Silent Mode): ไม่ตอบกลับรบกวนในกลุ่ม LINE ยกเว้นเมื่อพิมพ์คำสั่งขอสรุป
         continue;
       }
 
@@ -414,15 +398,6 @@ export async function POST(req: NextRequest) {
           },
         });
 
-        const mediaEmoji =
-          msg.type === "video" ? "🎬" : msg.type === "image" ? "📷" : "📎";
-        const mediaThai =
-          msg.type === "video"
-            ? "วิดีโอ"
-            : msg.type === "image"
-            ? "รูปภาพ"
-            : "ไฟล์เอกสาร";
-
         if (matchedTaskId && fileUrl) {
           const deptLabel = senderInfo.senderDepartment
             ? ` - ${senderInfo.senderDepartment}`
@@ -443,19 +418,8 @@ export async function POST(req: NextRequest) {
               data: { lastRecordedAt: new Date() },
             }),
           ]);
-
-          if (replyToken) {
-            await replyLineMessage(
-              replyToken,
-              `${mediaEmoji} แนบ${mediaThai}เข้าภารกิจ [${matchedTaskId}] ${matchedTaskInfo?.title || ""} เรียบร้อยแล้วครับ`
-            );
-          }
-        } else if (replyToken) {
-          await replyLineMessage(
-            replyToken,
-            `${mediaEmoji} รับ${mediaThai}และบันทึกลงระบบแล้วครับ\n💡 พิมพ์บอกชื่องานหรือรหัสภารกิจตามมาได้เลย (เช่น "P1-18 สร้างห้องน้ำ" หรือ "พิธีเปิด") ระบบจะผูก${mediaThai}นี้เข้าภารกิจให้อัตโนมัติทันทีครับ`
-          );
         }
+        // โหมดบันทึกเงียบ (Silent Mode): เก็บลงฐานข้อมูลเรียบร้อยโดยไม่โพสต์ตอบกลับในกลุ่ม LINE
       }
     }
 
