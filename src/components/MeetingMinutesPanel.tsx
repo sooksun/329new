@@ -485,6 +485,7 @@ export default function MeetingMinutesPanel({
 </head>
 <body>
   <div class="doc-header">
+    <img src="${window.location.origin}/logo-329.png" alt="329 Games Logo" style="height:64px;width:auto;margin:0 auto 6px auto;display:block;" />
     <h1>รายงานการประชุม</h1>
     <div class="subtitle">${escapeHtml(title)}</div>
     <p class="submeta">${escapeHtml(meetingNo)} • วันที่ ${escapeHtml(formatThaiDateTimeBE(meetingDate))} • ณ ${escapeHtml(location)}</p>

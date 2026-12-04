@@ -121,8 +121,13 @@ export default function HomePage() {
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-700 to-teal-600 text-white flex items-center justify-center shadow-sm shrink-0">
-              <Trophy className="w-5 h-5" />
+            <div className="w-11 h-11 rounded-xl bg-white border border-slate-200 p-0.5 flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo-329.png"
+                alt="329 Thai-Yunnan Games Logo"
+                className="w-full h-full object-contain"
+              />
             </div>
             <div>
               <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
