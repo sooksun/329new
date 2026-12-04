@@ -85,7 +85,17 @@ export async function POST(req: NextRequest) {
     const taskMap = new Map(allTasks.map((t) => [t.id, t]));
 
     for (const event of events) {
-      if (event.type !== "message" || !event.message) continue;
+      try {
+        if (event.type !== "message" || !event.message) continue;
+
+        // ป้องกันการบันทึกซ้ำหาก LINE ส่ง Webhook redelivery
+        if (event.message.id) {
+          const dup = await prisma.lineMessageLog.findUnique({
+            where: { lineMessageId: event.message.id },
+            select: { id: true },
+          });
+          if (dup) continue;
+        }
 
       const sourceType = event.source?.type || "user";
       const sourceId =
@@ -420,6 +430,9 @@ export async function POST(req: NextRequest) {
           ]);
         }
         // โหมดบันทึกเงียบ (Silent Mode): เก็บลงฐานข้อมูลเรียบร้อยโดยไม่โพสต์ตอบกลับในกลุ่ม LINE
+      }
+      } catch (eventErr) {
+        console.error("LINE webhook event processing error:", eventErr);
       }
     }
 
