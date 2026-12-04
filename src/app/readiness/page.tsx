@@ -18,9 +18,11 @@ import {
   Save,
   Check,
   Trash2,
+  Search,
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
+import { getMediaKind } from "@/lib/media";
 import MediaPreviewCard from "@/components/MediaPreviewCard";
 
 interface ReadinessCommittee {
@@ -118,6 +120,8 @@ export default function ReadinessPage() {
   const [loading, setLoading] = useState(true);
   const [selectedCommittee, setSelectedCommittee] = useState("ALL");
   const [selectedDept, setSelectedDept] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedMediaKind, setSelectedMediaKind] = useState("ALL");
   const [draftTaskMap, setDraftTaskMap] = useState<Record<string, string>>({});
   const [savingLogId, setSavingLogId] = useState<string | null>(null);
   const [savedLogId, setSavedLogId] = useState<string | null>(null);
@@ -190,6 +194,7 @@ export default function ReadinessPage() {
 
   const filteredTasks = useMemo(() => {
     if (!data) return [];
+    const q = searchQuery.trim().toLowerCase();
     return data.activeTasks.filter((t) => {
       const matchC =
         selectedCommittee === "ALL" || t.committeeId === selectedCommittee;
@@ -197,12 +202,29 @@ export default function ReadinessPage() {
         selectedDept === "ALL" ||
         t.department === selectedDept ||
         t.lineLogs.some((l) => l.senderDepartment === selectedDept);
-      return matchC && matchD;
+      const matchQ =
+        !q ||
+        t.id.toLowerCase().includes(q) ||
+        t.title.toLowerCase().includes(q) ||
+        t.department.toLowerCase().includes(q) ||
+        t.evidences.some(
+          (e) =>
+            e.fileName.toLowerCase().includes(q) ||
+            (e.note || "").toLowerCase().includes(q)
+        ) ||
+        t.lineLogs.some(
+          (l) =>
+            (l.textContent || "").toLowerCase().includes(q) ||
+            (l.fileName || "").toLowerCase().includes(q) ||
+            l.senderName.toLowerCase().includes(q)
+        );
+      return matchC && matchD && matchQ;
     });
-  }, [data, selectedCommittee, selectedDept]);
+  }, [data, selectedCommittee, selectedDept, searchQuery]);
 
   const filteredMedia = useMemo(() => {
     if (!data) return [];
+    const q = searchQuery.trim().toLowerCase();
     const list = data.mediaItems ?? data.photos ?? [];
     return list.filter((p) => {
       const matchC =
@@ -213,12 +235,24 @@ export default function ReadinessPage() {
         selectedDept === "ALL" ||
         p.senderDepartment === selectedDept ||
         p.matchedTask?.department === selectedDept;
-      return matchC && matchD;
+      const kind = getMediaKind(p.fileType, p.fileName, p.fileUrl);
+      const matchKind =
+        selectedMediaKind === "ALL" || kind === selectedMediaKind;
+      const matchQ =
+        !q ||
+        (p.fileName || "").toLowerCase().includes(q) ||
+        (p.textContent || "").toLowerCase().includes(q) ||
+        (p.senderPerson?.fullName || p.senderName).toLowerCase().includes(q) ||
+        (p.senderDepartment || "").toLowerCase().includes(q) ||
+        (p.matchedTask?.id || "").toLowerCase().includes(q) ||
+        (p.matchedTask?.title || "").toLowerCase().includes(q);
+      return matchC && matchD && matchKind && matchQ;
     });
-  }, [data, selectedCommittee, selectedDept]);
+  }, [data, selectedCommittee, selectedDept, selectedMediaKind, searchQuery]);
 
   const filteredTextLogs = useMemo(() => {
     if (!data) return [];
+    const q = searchQuery.trim().toLowerCase();
     return data.recentLogs.filter((l) => {
       if (!l.textContent) return false;
       const matchC =
@@ -229,9 +263,17 @@ export default function ReadinessPage() {
         selectedDept === "ALL" ||
         l.senderDepartment === selectedDept ||
         l.matchedTask?.department === selectedDept;
-      return matchC && matchD;
+      const matchQ =
+        !q ||
+        l.textContent.toLowerCase().includes(q) ||
+        (l.fileName || "").toLowerCase().includes(q) ||
+        (l.senderPerson?.fullName || l.senderName).toLowerCase().includes(q) ||
+        (l.senderDepartment || "").toLowerCase().includes(q) ||
+        (l.matchedTask?.id || "").toLowerCase().includes(q) ||
+        (l.matchedTask?.title || "").toLowerCase().includes(q);
+      return matchC && matchD && matchQ;
     });
-  }, [data, selectedCommittee, selectedDept]);
+  }, [data, selectedCommittee, selectedDept, searchQuery]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -411,40 +453,71 @@ export default function ReadinessPage() {
               )}
             </div>
 
-            {/* Filter Bar */}
-            <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 mr-1">
-                <Filter className="w-3.5 h-3.5" />
-                กรองตามคณะทำงาน:
-              </span>
-              <button
-                onClick={() => setSelectedCommittee("ALL")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                  selectedCommittee === "ALL"
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                ทั้งหมด ({data.activeTasks.length} ภารกิจที่มีความเคลื่อนไหว)
-              </button>
-              {data.committees.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => setSelectedCommittee(c.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                    selectedCommittee === c.id
-                      ? "text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                  style={
-                    selectedCommittee === c.id
-                      ? { backgroundColor: c.color }
-                      : undefined
-                  }
+            {/* Filter & Search Bar */}
+            <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-xs space-y-3">
+              <div className="flex flex-col md:flex-row md:items-center gap-2.5">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="ค้นหาชื่อไฟล์, ข้อความรายงาน, ชื่อผู้ส่ง, ฝ่าย หรือรหัสภารกิจ (เช่น PDF, ห้องน้ำ, P1-18)..."
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <select
+                  value={selectedMediaKind}
+                  onChange={(e) => setSelectedMediaKind(e.target.value)}
+                  className="text-xs sm:text-sm rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 md:w-52"
                 >
-                  {c.id}: {c.name.replace("คณะ", "")}
+                  <option value="ALL">ประเภทไฟล์/สื่อทั้งหมด</option>
+                  <option value="image">รูปภาพ</option>
+                  <option value="video">วิดีโอ (MP4)</option>
+                  <option value="youtube">YouTube</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="gdrive">Google Drive</option>
+                  <option value="pdf">เอกสาร PDF</option>
+                  <option value="word">เอกสาร Word</option>
+                  <option value="excel">ตาราง Excel</option>
+                  <option value="powerpoint">สไลด์ PowerPoint</option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 mr-1">
+                  <Filter className="w-3.5 h-3.5" />
+                  กรองตามคณะทำงาน:
+                </span>
+                <button
+                  onClick={() => setSelectedCommittee("ALL")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    selectedCommittee === "ALL"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  ทั้งหมด ({data.activeTasks.length} ภารกิจที่มีความเคลื่อนไหว)
                 </button>
-              ))}
+                {data.committees.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setSelectedCommittee(c.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                      selectedCommittee === c.id
+                        ? "text-white"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                    style={
+                      selectedCommittee === c.id
+                        ? { backgroundColor: c.color }
+                        : undefined
+                    }
+                  >
+                    {c.id}: {c.name.replace("คณะ", "")}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Latest LINE Text Messages Feed (ALWAYS visible at top with inline task assign + save) */}
