@@ -13,6 +13,8 @@ import {
   User,
   Link2,
   RefreshCw,
+  Sparkles,
+  Upload,
 } from "lucide-react";
 import { TaskItem } from "@/types/project";
 import ThaiDateTimePicker, {
@@ -121,6 +123,12 @@ export default function MeetingMinutesPanel({
   const [selectedId, setSelectedId] = useState<string | "NEW" | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // AI Auto-Generator state (.docx / .txt / .md / raw text)
+  const [aiFile, setAiFile] = useState<File | null>(null);
+  const [aiRawText, setAiRawText] = useState("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   // Editor state
   const [meetingNo, setMeetingNo] = useState("ครั้งที่ 1/2569");
@@ -260,6 +268,74 @@ export default function MeetingMinutesPanel({
     }
   };
 
+  const handleAiGenerate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiFile && !aiRawText.trim()) {
+      setAiError("กรุณาเลือกไฟล์ Word (.docx), .txt, .md หรือวางข้อความการประชุม");
+      return;
+    }
+
+    setAiGenerating(true);
+    setAiError(null);
+    setNotice(null);
+    try {
+      const formData = new FormData();
+      if (aiFile) formData.append("file", aiFile);
+      if (aiRawText.trim()) formData.append("rawText", aiRawText.trim());
+
+      const res = await fetch("/api/meetings/ai-generate", {
+        method: "POST",
+        body: formData,
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setAiError(json.error || "ประมวลผลไม่สำเร็จ");
+        return;
+      }
+
+      const m = json.meeting;
+      if (!selectedId) setSelectedId("NEW");
+      setMeetingNo(m.meetingNo || `ครั้งที่ ${meetings.length + 1}/2569`);
+      setTitle(m.title || title);
+      setLocation(m.location || "ห้องประชุมโรงเรียนบ้านพญาไพร");
+      setChairperson(m.chairperson || "นายสุขสันต์ สอนนวล");
+      setSecretary(m.secretary || "นายเอกพงศ์ ใจต๊ะ");
+      setAttendees(m.attendees || "");
+      setSummary(m.summary || "");
+      if (Array.isArray(m.agendas) && m.agendas.length > 0) {
+        setAgendas(
+          m.agendas.map(
+            (a: {
+              agendaNo: number;
+              title: string;
+              detail: string;
+              resolution: string;
+              responsibleDept: string;
+              linkedTaskId: string;
+            }) => ({
+              agendaNo: a.agendaNo,
+              title: a.title || "",
+              detail: a.detail || "",
+              resolution: a.resolution || "",
+              responsibleDept: a.responsibleDept || "",
+              linkedTaskId: a.linkedTaskId || "",
+            })
+          )
+        );
+      }
+
+      setAiFile(null);
+      setAiRawText("");
+      setNotice(
+        json.engine === "gemini"
+          ? `✨ AI (Gemini) สร้างบันทึกการประชุมและแยก ${m.agendas?.length || 0} วาระเรียบร้อยแล้ว — ตรวจสอบแล้วกด "บันทึกรายงานการประชุม" ได้เลยครับ`
+          : `✨ ระบบแยกโครงสร้างอัตโนมัติ ${m.agendas?.length || 0} วาระเรียบร้อยแล้ว (ใส่ GEMINI_API_KEY ใน .env เพื่อให้ AI เรียบเรียงสำนวนราชการได้สมบูรณ์ยิ่งขึ้น) — ตรวจสอบแล้วกด "บันทึกรายงานการประชุม" ได้เลยครับ`
+      );
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
   const updateAgenda = (
     idx: number,
     patch: Partial<AgendaRecord>
@@ -295,6 +371,77 @@ export default function MeetingMinutesPanel({
           สร้างบันทึกการประชุมใหม่
         </button>
       </div>
+
+      {/* AI Auto-Generate Box (.docx / .txt / .md / raw text) */}
+      <form
+        onSubmit={handleAiGenerate}
+        className="bg-gradient-to-r from-indigo-50 via-purple-50/70 to-blue-50 rounded-2xl border border-indigo-200 p-4 sm:p-5 shadow-xs space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-indigo-950">
+                ให้ AI สร้างบันทึกการประชุมอัตโนมัติจากไฟล์ Word (.docx), Text (.txt), Markdown (.md)
+              </h3>
+              <p className="text-xs text-indigo-700/80">
+                อัปโหลดไฟล์หรือวางบันทึกดิบจากการประชุม ระบบจะแยกหัวข้อวาระ มติที่ประชุม ฝ่ายรับผิดชอบ และผูกเข้าภารกิจ 45 งานให้อัตโนมัติ
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+          <div className="lg:col-span-5 bg-white rounded-xl border border-indigo-200 p-3 space-y-2">
+            <label className="block text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5">
+              <Upload className="w-3.5 h-3.5 text-indigo-600" />
+              เลือกไฟล์ต้นฉบับ (.docx, .txt, .md)
+            </label>
+            <input
+              type="file"
+              accept=".docx,.txt,.md,.markdown"
+              onChange={(e) => setAiFile(e.target.files?.[0] ?? null)}
+              className="w-full text-xs text-slate-600 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
+            />
+            {aiFile && (
+              <p className="text-[11px] font-medium text-emerald-700">
+                ✓ เลือกไฟล์แล้ว: {aiFile.name}
+              </p>
+            )}
+          </div>
+
+          <div className="lg:col-span-5">
+            <textarea
+              rows={2}
+              value={aiRawText}
+              onChange={(e) => setAiRawText(e.target.value)}
+              placeholder="หรือวางข้อความดิบ / สรุปจากห้องประชุม / Transcript ที่นี่..."
+              className="w-full text-xs rounded-xl border border-indigo-200 bg-white px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+
+          <div className="lg:col-span-2 flex lg:justify-end">
+            <button
+              type="submit"
+              disabled={aiGenerating || (!aiFile && !aiRawText.trim())}
+              className="w-full lg:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 disabled:opacity-50 shadow-xs"
+            >
+              {aiGenerating ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Sparkles className="w-4 h-4" />
+              )}
+              {aiGenerating ? "AI กำลังสร้าง..." : "สร้างด้วย AI"}
+            </button>
+          </div>
+        </div>
+
+        {aiError && (
+          <p className="text-xs font-semibold text-rose-600">{aiError}</p>
+        )}
+      </form>
 
       {/* Main Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
