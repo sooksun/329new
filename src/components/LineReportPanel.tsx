@@ -18,6 +18,7 @@ import {
 import { PersonItem, TaskItem } from "@/types/project";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import MediaPreviewCard from "@/components/MediaPreviewCard";
+import ImageLightbox from "@/components/ImageLightbox";
 
 interface LineLogItem {
   id: string;
@@ -107,6 +108,14 @@ export default function LineReportPanel({
   const [simSender, setSimSender] = useState("ทีมเยาวชนหมู่บ้าน 1");
   const [simText, setSimText] = useState("");
   const [simulating, setSimulating] = useState(false);
+
+  // Lightbox state
+  const [lightboxImage, setLightboxImage] = useState<{
+    src: string;
+    alt: string;
+    caption?: string | null;
+    meta?: string | null;
+  } | null>(null);
 
   const fetchReport = useCallback(async (targetDate?: string) => {
     setLoading(true);
@@ -472,19 +481,29 @@ export default function LineReportPanel({
                           <div className="flex items-start gap-3 flex-1 min-w-0">
                             {item.fileUrl ? (
                               isImage ? (
-                                <a
-                                  href={item.fileUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="w-16 h-16 rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-slate-100"
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLightboxImage({
+                                      src: item.fileUrl!,
+                                      alt: item.fileName || "LINE photo",
+                                      caption: item.textContent,
+                                      meta: `${
+                                        item.senderPerson?.fullName ||
+                                        item.senderName
+                                      } • ${formatThaiDateTimeBE(item.createdAt)}`,
+                                    })
+                                  }
+                                  className="w-16 h-16 rounded-lg overflow-hidden border border-slate-200 shrink-0 bg-slate-100 cursor-zoom-in"
+                                  title="คลิกเพื่อดูภาพขนาดใหญ่"
                                 >
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img
                                     src={item.fileUrl}
                                     alt={item.fileName || "LINE photo"}
-                                    className="w-full h-full object-cover"
+                                    className="w-full h-full object-cover hover:scale-105 transition"
                                   />
-                                </a>
+                                </button>
                               ) : (
                                 <a
                                   href={item.fileUrl}
@@ -638,6 +657,15 @@ export default function LineReportPanel({
             </div>
           </div>
         </div>
+      )}
+      {lightboxImage && (
+        <ImageLightbox
+          src={lightboxImage.src}
+          alt={lightboxImage.alt}
+          caption={lightboxImage.caption}
+          meta={lightboxImage.meta}
+          onClose={() => setLightboxImage(null)}
+        />
       )}
     </div>
   );

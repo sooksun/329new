@@ -12,7 +12,9 @@ import {
   Trash2,
   Eye,
   EyeOff,
+  ZoomIn,
 } from "lucide-react";
+import ImageLightbox from "@/components/ImageLightbox";
 import {
   extractGoogleDriveId,
   extractTikTokId,
@@ -46,6 +48,7 @@ export default function MediaPreviewCard({
   const badge = getMediaBadgeMeta(kind);
   const [showPdfPreview, setShowPdfPreview] = useState(false);
   const [showEmbed, setShowEmbed] = useState(defaultExpanded);
+  const [showImageLightbox, setShowImageLightbox] = useState(false);
 
   const ytId = kind === "youtube" ? extractYouTubeId(fileUrl) : null;
   const tiktokId = kind === "tiktok" ? extractTikTokId(fileUrl) : null;
@@ -216,19 +219,22 @@ export default function MediaPreviewCard({
       )}
 
       {kind === "image" && (
-        <a
-          href={fileUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="block w-full max-h-64 overflow-hidden bg-slate-100 border-b border-slate-100"
+        <button
+          type="button"
+          onClick={() => setShowImageLightbox(true)}
+          className="group relative block w-full max-h-64 overflow-hidden bg-slate-100 border-b border-slate-100 cursor-zoom-in text-left"
+          title="คลิกเพื่อดูภาพขนาดใหญ่"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={fileUrl}
             alt={fileName}
-            className="w-full h-full max-h-64 object-cover hover:scale-[1.02] transition"
+            className="w-full h-full max-h-64 object-cover group-hover:scale-[1.02] transition"
           />
-        </a>
+          <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-1 rounded-md bg-slate-900/70 text-white text-[10px] font-medium opacity-0 group-hover:opacity-100 transition">
+            <ZoomIn className="w-3 h-3" /> ขยายดูภาพ
+          </span>
+        </button>
       )}
 
       {kind === "pdf" && showPdfPreview && (
@@ -280,15 +286,27 @@ export default function MediaPreviewCard({
             >
               {badge.label}
             </span>
-            <a
-              href={fileUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-1 truncate max-w-[240px]"
-            >
-              <span className="truncate">{fileName}</span>
-              <ExternalLink className="w-3 h-3 shrink-0" />
-            </a>
+            {kind === "image" ? (
+              <button
+                type="button"
+                onClick={() => setShowImageLightbox(true)}
+                className="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-1 truncate max-w-[240px] cursor-pointer"
+                title="คลิกเพื่อดูภาพขนาดใหญ่"
+              >
+                <span className="truncate">{fileName}</span>
+                <ZoomIn className="w-3 h-3 shrink-0" />
+              </button>
+            ) : (
+              <a
+                href={fileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-blue-700 hover:underline inline-flex items-center gap-1 truncate max-w-[240px]"
+              >
+                <span className="truncate">{fileName}</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+            )}
           </div>
 
           {note && (
@@ -354,6 +372,28 @@ export default function MediaPreviewCard({
           </button>
         )}
       </div>
+
+      {kind === "image" && showImageLightbox && (
+        <ImageLightbox
+          src={fileUrl}
+          alt={fileName}
+          caption={note}
+          meta={[
+            uploadedBy ? `โดย ${uploadedBy}` : "",
+            createdAt
+              ? new Date(createdAt).toLocaleString("th-TH", {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" • ")}
+          onClose={() => setShowImageLightbox(false)}
+        />
+      )}
     </div>
   );
 }
