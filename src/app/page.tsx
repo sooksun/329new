@@ -16,6 +16,7 @@ import {
   LogIn,
   UserCheck,
   FileText,
+  Clock,
 } from "lucide-react";
 import DashboardSummary from "@/components/DashboardSummary";
 import KanbanBoard from "@/components/KanbanBoard";
@@ -204,6 +205,15 @@ export default function HomePage() {
                 <span className="sm:hidden">ทีมงาน</span>
               </button>
             </div>
+
+            <Link
+              href="/timeline"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-xs sm:text-sm font-semibold hover:bg-blue-100 transition"
+              title="เปิดหน้าไทม์ไลน์การทำงานแบบเรียงลำดับเวลา"
+            >
+              <Clock className="w-4 h-4" />
+              <span className="hidden lg:inline">ไทม์ไลน์</span>
+            </Link>
 
             <Link
               href="/readiness"

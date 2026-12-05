@@ -471,6 +471,14 @@ export default function ReadinessPage() {
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
             <Link
+              href="/timeline"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-xs sm:text-sm font-semibold hover:bg-blue-100 transition"
+              title="เปิดหน้าไทม์ไลน์การทำงานแบบเรียงลำดับเวลา"
+            >
+              <Clock className="w-4 h-4" />
+              <span className="hidden sm:inline">ไทม์ไลน์</span>
+            </Link>
+            <Link
               href="/"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-800 transition"
             >
