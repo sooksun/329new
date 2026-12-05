@@ -19,6 +19,7 @@ import {
   Check,
   Trash2,
   Search,
+  Sparkles,
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
@@ -126,6 +127,8 @@ export default function ReadinessPage() {
   const [savingLogId, setSavingLogId] = useState<string | null>(null);
   const [savedLogId, setSavedLogId] = useState<string | null>(null);
   const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
+  const [captioning, setCaptioning] = useState(false);
+  const [captionNotice, setCaptionNotice] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -185,6 +188,25 @@ export default function ReadinessPage() {
       }
     } finally {
       setDeletingLogId(null);
+    }
+  };
+
+  const handleRunAiCaption = async () => {
+    setCaptioning(true);
+    setCaptionNotice(null);
+    try {
+      const res = await fetch("/api/line/ai-caption", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        setCaptionNotice(`❌ ${json.error || "ประมวลผลไม่สำเร็จ"}`);
+        return;
+      }
+      setCaptionNotice(
+        `✨ AI จับคู่คำบรรยายสำเร็จ ${json.captionedCount} รายการ และผูกเข้าภารกิจเพิ่ม ${json.taskLinkedCount} รายการ (จากทั้งหมด ${json.scanned} สื่อที่ตรวจสอบ)`
+      );
+      await fetchData();
+    } finally {
+      setCaptioning(false);
     }
   };
 
@@ -301,6 +323,18 @@ export default function ReadinessPage() {
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              disabled={captioning}
+              onClick={handleRunAiCaption}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition shadow-xs"
+              title="ให้ AI จับคู่ข้อความของผู้ส่งคนเดียวกันในเวลาใกล้เคียงกันมาสร้างคำบรรยายใต้รูป/ไฟล์"
+            >
+              <Sparkles className={`w-4 h-4 ${captioning ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">
+                {captioning ? "AI กำลังจับคู่..." : "AI จับคู่คำบรรยายรูป"}
+              </span>
+            </button>
+            <button
               onClick={fetchData}
               className="p-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
               title="รีเฟรช"
@@ -326,6 +360,11 @@ export default function ReadinessPage() {
           </div>
         ) : (
           <>
+            {captionNotice && (
+              <div className="bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs sm:text-sm font-medium px-4 py-3 rounded-xl">
+                {captionNotice}
+              </div>
+            )}
             {/* Hero Overall Readiness */}
             <div className="bg-gradient-to-r from-slate-900 via-blue-900 to-emerald-800 rounded-2xl p-6 text-white shadow-md">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

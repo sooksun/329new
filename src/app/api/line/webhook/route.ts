@@ -6,6 +6,7 @@ import {
   buildDailyLineReport,
   classifyMessageToTask,
   downloadLineContent,
+  generateMediaCaption,
   getLineDisplayName,
   replyLineMessage,
   resolveSenderInfo,
@@ -245,6 +246,76 @@ export async function POST(req: NextRequest) {
           },
         });
 
+        // หากผู้ส่งคนเดียวกันเพิ่งส่งรูปภาพ/วิดีโอ/ไฟล์มาก่อนหน้านี้ภายใน 10 นาที (ยังไม่มีคำบรรยาย)
+        // ให้ใช้ AI สร้างคำบรรยาย (Caption) จากข้อความนี้ใส่ใต้รูป/ไฟล์เหล่านั้น และผูกภารกิจให้ด้วย
+        const tenMinsAgo = new Date(Date.now() - 10 * 60 * 1000);
+        const recentSameUserMedia = await prisma.lineMessageLog.findMany({
+          where: {
+            sourceId,
+            fileUrl: { not: null },
+            createdAt: { gte: tenMinsAgo },
+            ...(userId ? { lineUserId: userId } : { senderName }),
+            OR: [{ textContent: null }, { matchedTaskId: null }],
+          },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+        });
+
+        if (recentSameUserMedia.length > 0) {
+          const autoCaption = await generateMediaCaption({
+            nearbyTexts: [text],
+            fileName: recentSameUserMedia[0].fileName,
+            mediaType: recentSameUserMedia[0].messageType,
+            taskTitle: matchedTaskInfo?.title,
+          });
+          const deptLabel = senderInfo.senderDepartment
+            ? ` - ${senderInfo.senderDepartment}`
+            : "";
+
+          for (const pm of recentSameUserMedia) {
+            const targetTaskId = pm.matchedTaskId || classified.taskId;
+            await prisma.lineMessageLog.update({
+              where: { id: pm.id },
+              data: {
+                ...(pm.textContent ? {} : { textContent: autoCaption || text }),
+                ...(targetTaskId && !pm.matchedTaskId
+                  ? {
+                      matchedTaskId: targetTaskId,
+                      matchMethod: "context",
+                      matchConfidence: 0.85,
+                    }
+                  : {}),
+                senderPersonId: pm.senderPersonId || senderInfo.senderPersonId,
+                senderDepartment:
+                  pm.senderDepartment || senderInfo.senderDepartment,
+              },
+            });
+
+            if (pm.fileUrl && targetTaskId) {
+              const existingEv = await prisma.evidence.findFirst({
+                where: { taskId: targetTaskId, fileUrl: pm.fileUrl },
+              });
+              if (existingEv) {
+                await prisma.evidence.update({
+                  where: { id: existingEv.id },
+                  data: { note: autoCaption || text.slice(0, 220) },
+                });
+              } else {
+                await prisma.evidence.create({
+                  data: {
+                    taskId: targetTaskId,
+                    fileName: pm.fileName || "สื่อจากLINE",
+                    fileUrl: pm.fileUrl,
+                    fileType: pm.fileType || "application/octet-stream",
+                    note: autoCaption || text.slice(0, 220),
+                    uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
+                  },
+                });
+              }
+            }
+          }
+        }
+
         if (classified.taskId) {
           const deptLabel = senderInfo.senderDepartment
             ? ` - ${senderInfo.senderDepartment}`
@@ -260,45 +331,7 @@ export async function POST(req: NextRequest) {
                   fileName: linkInfo.label,
                   fileUrl: linkInfo.url,
                   fileType: linkInfo.fileType,
-                  note: text.slice(0, 180),
-                  uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
-                },
-              });
-            }
-          }
-
-          // หากมีรูปภาพ/วิดีโอ/ไฟล์ที่ผู้ส่งเพิ่งส่งมาก่อนหน้านี้ภายใน 5 นาที (ยังไม่มีภารกิจ) ให้ผูกเข้าภารกิจนี้ให้อัตโนมัติ
-          const fiveMinsAgo = new Date(Date.now() - 5 * 60 * 1000);
-          const pendingMedia = await prisma.lineMessageLog.findMany({
-            where: {
-              sourceId,
-              matchedTaskId: null,
-              fileUrl: { not: null },
-              createdAt: { gte: fiveMinsAgo },
-              ...(userId ? { lineUserId: userId } : {}),
-            },
-          });
-
-          for (const pm of pendingMedia) {
-            await prisma.lineMessageLog.update({
-              where: { id: pm.id },
-              data: {
-                matchedTaskId: classified.taskId,
-                matchMethod: "context",
-                matchConfidence: 0.85,
-                senderPersonId: pm.senderPersonId || senderInfo.senderPersonId,
-                senderDepartment:
-                  pm.senderDepartment || senderInfo.senderDepartment,
-              },
-            });
-            if (pm.fileUrl) {
-              await prisma.evidence.create({
-                data: {
-                  taskId: classified.taskId,
-                  fileName: pm.fileName || "สื่อจากLINE",
-                  fileUrl: pm.fileUrl,
-                  fileType: pm.fileType || "application/octet-stream",
-                  note: `แนบอัตโนมัติจาก LINE โดย ${senderInfo.resolvedName || senderName}${deptLabel}`,
+                  note: text.slice(0, 220),
                   uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
                 },
               });
@@ -356,17 +389,31 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        // หาภารกิจล่าสุดที่ผู้ส่ง (หรือกลุ่มนี้) เพิ่งรายงานภายใน 15 นาทีที่ผ่านมา
+        // หาข้อความล่าสุดของผู้ส่งคนเดียวกันในเวลาใกล้เคียงกัน (15 นาที) เพื่อนำมาสร้างคำบรรยายใต้รูป/ไฟล์ (AI Caption)
         const fifteenMinsAgo = new Date(Date.now() - 15 * 60 * 1000);
-        const recentLog = await prisma.lineMessageLog.findFirst({
+        const recentSameUserTexts = await prisma.lineMessageLog.findMany({
           where: {
             sourceId,
-            matchedTaskId: { not: null },
+            messageType: "text",
+            textContent: { not: null },
             createdAt: { gte: fifteenMinsAgo },
-            ...(userId ? { lineUserId: userId } : {}),
+            ...(userId ? { lineUserId: userId } : { senderName }),
           },
           orderBy: { createdAt: "desc" },
+          take: 3,
         });
+
+        const recentLog =
+          recentSameUserTexts.find((r) => r.matchedTaskId) ??
+          (await prisma.lineMessageLog.findFirst({
+            where: {
+              sourceId,
+              matchedTaskId: { not: null },
+              createdAt: { gte: fifteenMinsAgo },
+              ...(userId ? { lineUserId: userId } : {}),
+            },
+            orderBy: { createdAt: "desc" },
+          }));
 
         const fallbackGroupLog =
           recentLog ??
@@ -389,6 +436,15 @@ export async function POST(req: NextRequest) {
           matchedTaskInfo?.department
         );
 
+        const autoCaption = await generateMediaCaption({
+          nearbyTexts: recentSameUserTexts
+            .map((r) => r.textContent || "")
+            .filter(Boolean),
+          fileName,
+          mediaType: msg.type,
+          taskTitle: matchedTaskInfo?.title,
+        });
+
         await prisma.lineMessageLog.create({
           data: {
             lineMessageId: msg.id,
@@ -399,6 +455,7 @@ export async function POST(req: NextRequest) {
             senderPersonId: senderInfo.senderPersonId,
             senderDepartment: senderInfo.senderDepartment,
             messageType: msg.type,
+            textContent: autoCaption,
             fileName,
             fileUrl,
             fileType,
@@ -419,7 +476,9 @@ export async function POST(req: NextRequest) {
                 fileName,
                 fileUrl,
                 fileType,
-                note: `แนบอัตโนมัติจาก LINE โดย ${senderInfo.resolvedName || senderName}${deptLabel}`,
+                note:
+                  autoCaption ||
+                  `แนบอัตโนมัติจาก LINE โดย ${senderInfo.resolvedName || senderName}${deptLabel}`,
                 uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
               },
             }),

@@ -315,6 +315,66 @@ ${taskListText}
 }
 
 /**
+ * สร้างคำบรรยายใต้รูป/วิดีโอ/เอกสารอัตโนมัติจากข้อความที่ผู้ส่งคนเดียวกันโพสต์ในเวลาใกล้เคียงกัน
+ * ใช้ OpenAI (หากมี OPENAI_API_KEY) และมี Fallback ใช้ข้อความใกล้เคียงโดยตรง
+ */
+export async function generateMediaCaption(params: {
+  nearbyTexts: string[];
+  fileName?: string | null;
+  mediaType: string;
+  taskTitle?: string | null;
+}): Promise<string | null> {
+  const cleanTexts = params.nearbyTexts
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 2);
+  if (cleanTexts.length === 0) return null;
+
+  const combined = cleanTexts.slice(0, 4).join(" | ").slice(0, 600);
+  const apiKey = process.env.OPENAI_API_KEY;
+
+  if (apiKey) {
+    try {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+          temperature: 0.2,
+          max_tokens: 180,
+          messages: [
+            {
+              role: "system",
+              content:
+                "คุณคือผู้ช่วยเขียนคำบรรยายใต้ภาพ/วิดีโอ/เอกสาร (Caption) สั้นกระชับ ชัดเจน เป็นภาษาไทยสุภาพ สำหรับรายงานการเตรียมงานกีฬา 329 พญาไพรเกมส์ 2027 โดยสรุปจากข้อความที่ผู้ส่งคนเดียวกันพิมพ์มาในเวลาใกล้เคียงกัน ตอบเฉพาะข้อความคำบรรยาย 1-2 ประโยค ไม่ต้องใส่เครื่องหมายคำพูด",
+            },
+            {
+              role: "user",
+              content: `ชนิดสื่อ: ${params.mediaType}\nชื่อไฟล์: ${params.fileName || "-"}\nภารกิจที่เกี่ยวข้อง: ${params.taskTitle || "ยังไม่ระบุ"}\nข้อความของผู้ส่งในเวลาใกล้เคียงกัน:\n${combined}`,
+            },
+          ],
+        }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as {
+          choices?: { message?: { content?: string } }[];
+        };
+        const caption = data.choices?.[0]?.message?.content?.trim();
+        if (caption) return caption.slice(0, 300);
+      }
+    } catch (err) {
+      console.warn("OpenAI caption generation fallback:", err);
+    }
+  }
+
+  // Fallback: ใช้ข้อความล่าสุดของผู้ส่งคนเดียวกันโดยตรง
+  return cleanTexts[0].slice(0, 220);
+}
+
+/**
  * แปลงช่วงวันที่ของประเทศไทย (UTC+7) สำหรับ Query รายวัน
  */
 export function getBangkokDateRange(dateStr?: string) {
