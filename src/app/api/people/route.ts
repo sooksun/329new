@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, requireAdminUser } from "@/lib/auth";
 
 export async function GET() {
   try {
@@ -36,6 +36,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireAdminUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
     const body = (await req.json()) as {
       id?: string;
       fullName?: string;
@@ -76,7 +80,8 @@ export async function POST(req: NextRequest) {
         department: body.department?.trim() || null,
         username,
         passwordHash: hashPassword(password),
-        role: body.role === "ADMIN" ? "ADMIN" : "MEMBER",
+        role:
+          body.role === "ADMIN" || body.role === "HEAD" ? body.role : "MEMBER",
         lineDisplayName: body.lineDisplayName?.trim() || null,
       },
       select: {

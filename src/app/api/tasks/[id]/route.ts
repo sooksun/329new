@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireEditorUser } from "@/lib/auth";
 import {
   calculateTaskProgress,
   deriveAutoStatus,
@@ -45,6 +46,10 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireEditorUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
     const { id } = await context.params;
     const body = await req.json();
     const { status, dueDate, subtaskUpdates, assignments } = body as {
@@ -192,6 +197,10 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireEditorUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
     const { id } = await context.params;
     await prisma.task.delete({ where: { id } });
     return NextResponse.json({ ok: true });

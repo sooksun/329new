@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { requireEditorUser } from "@/lib/auth";
 import { detectLinkInfo } from "@/lib/media";
 
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
@@ -30,6 +31,10 @@ function inferMimeType(fileName: string, fallbackType: string): string {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireEditorUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
     const contentType = req.headers.get("content-type") || "";
 
     // ========================================================

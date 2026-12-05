@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireEditorUser } from "@/lib/auth";
 import { classifyMessageToTask, generateMediaCaption } from "@/lib/line";
 
-/**
- * จับคู่ข้อความกับรูปภาพ/วิดีโอ/ไฟล์ที่ส่งเข้ามาจาก LINE ย้อนหลัง (ภายใน ±20 นาทีจากผู้ส่งคนเดียวกัน)
- * แล้วสร้างคำบรรยายใต้รูป (Caption) + เชื่อมโยงภารกิจอัตโนมัติด้วย AI
- */
 export async function POST() {
   try {
+    const auth = await requireEditorUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
     const [mediaLogs, textLogs, allTasks] = await Promise.all([
       prisma.lineMessageLog.findMany({
         where: {

@@ -11,6 +11,17 @@ function hashSeedPassword(plain: string): string {
 
 const DEFAULT_TEAM_PASSWORD = process.env.DEFAULT_TEAM_PASSWORD || "3292027";
 const ADMIN_IDS = new Set(["T01", "T02", "T04", "T05"]);
+const HEAD_IDS = new Set([
+  "T03", // ประธานฝ่ายพิธีการและประชาสัมพันธ์
+  "T06", // ประธานฝ่ายบันทึกภาพและวิดีโอ
+  "T07", // ประธานฝ่ายการเงิน
+  "T08", // ประธานฝ่ายทะเบียนและสถิติ
+  "T09", // ประธานฝ่ายสถานที่
+  "T18", // ประธานฝ่ายปฏิคม
+  "T19", // ประธานฝ่ายรางวัลและเกียรติบัตร
+  "T24", // ประธานฝ่ายปฐมพยาบาล
+  "T30", // หัวหน้าชุดรักษาความปลอดภัย (อปพร.)
+]);
 
 const PERSON_DEFAULT_DEPARTMENTS: Record<string, string> = {
   T01: "1. ฝ่ายอำนวยการ",
@@ -980,7 +991,11 @@ async function main() {
         : "13–22. กรรมการ 10 ชนิดกีฬา");
 
     const username = p.id.toLowerCase();
-    const role = ADMIN_IDS.has(p.id) ? "ADMIN" : "MEMBER";
+    const role = ADMIN_IDS.has(p.id)
+      ? "ADMIN"
+      : HEAD_IDS.has(p.id)
+      ? "HEAD"
+      : "MEMBER";
 
     if (!existingPerson) {
       await prisma.person.create({

@@ -90,3 +90,45 @@ export async function getSessionUser() {
   });
   return person;
 }
+
+export type SessionUser = Awaited<ReturnType<typeof getSessionUser>>;
+
+/**
+ * ตรวจสอบสิทธิ์ Admin (จัดการผู้ใช้, จัดเก็บ/ลบข้อความ LINE, แก้ไขทุกงาน)
+ */
+export function isAdminRole(role?: string | null): boolean {
+  return role === "ADMIN";
+}
+
+/**
+ * ตรวจสอบสิทธิ์แก้ไขงาน (Admin หรือ หัวหน้าฝ่ายงาน HEAD)
+ */
+export function canEditRole(role?: string | null): boolean {
+  return role === "ADMIN" || role === "HEAD";
+}
+
+export async function requireAdminUser() {
+  const user = await getSessionUser();
+  if (!user) return { user: null, error: "กรุณาเข้าสู่ระบบก่อนดำเนินการ", status: 401 as const };
+  if (!isAdminRole(user.role)) {
+    return {
+      user: null,
+      error: "เฉพาะผู้ดูแลระบบ (Admin) เท่านั้นที่มีสิทธิ์ดำเนินการนี้",
+      status: 403 as const,
+    };
+  }
+  return { user, error: null, status: 200 as const };
+}
+
+export async function requireEditorUser() {
+  const user = await getSessionUser();
+  if (!user) return { user: null, error: "กรุณาเข้าสู่ระบบก่อนแก้ไขข้อมูล", status: 401 as const };
+  if (!canEditRole(user.role)) {
+    return {
+      user: null,
+      error: "บัญชีของคุณเป็นสิทธิ์ดูข้อมูลเท่านั้น (เฉพาะแอดมินและหัวหน้าฝ่ายงานจึงจะแก้ไขได้)",
+      status: 403 as const,
+    };
+  }
+  return { user, error: null, status: 200 as const };
+}

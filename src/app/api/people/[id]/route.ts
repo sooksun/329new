@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, requireAdminUser } from "@/lib/auth";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAdminUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
     const { id } = await context.params;
     const body = (await req.json()) as {
       fullName?: string;
@@ -55,7 +59,9 @@ export async function PATCH(
         ...(body.username !== undefined
           ? { username: body.username.trim().toLowerCase() || null }
           : {}),
-        ...(body.role === "ADMIN" || body.role === "MEMBER"
+        ...(body.role === "ADMIN" ||
+        body.role === "HEAD" ||
+        body.role === "MEMBER"
           ? { role: body.role }
           : {}),
         department: nextDepartment,

@@ -8,6 +8,7 @@ import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 
 interface KanbanBoardProps {
   tasks: TaskItem[];
+  canEdit?: boolean;
   onStatusChange: (taskId: string, newStatus: TaskStatus) => Promise<void>;
   onSelectTask: (task: TaskItem) => void;
 }
@@ -56,6 +57,7 @@ function formatThaiDate(isoDate: string) {
 
 export default function KanbanBoard({
   tasks,
+  canEdit = false,
   onStatusChange,
   onSelectTask,
 }: KanbanBoardProps) {
@@ -64,6 +66,7 @@ export default function KanbanBoard({
 
   const handleDrop = async (e: React.DragEvent, targetStatus: TaskStatus) => {
     e.preventDefault();
+    if (!canEdit) return;
     const taskId = e.dataTransfer.getData("text/plain") || draggingId;
     setDragOverCol(null);
     setDraggingId(null);
@@ -123,8 +126,9 @@ export default function KanbanBoard({
                   return (
                     <div
                       key={task.id}
-                      draggable
+                      draggable={canEdit}
                       onDragStart={(e) => {
+                        if (!canEdit) return;
                         setDraggingId(task.id);
                         e.dataTransfer.setData("text/plain", task.id);
                       }}

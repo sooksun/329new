@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { unlink } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { requireAdminUser, requireEditorUser } from "@/lib/auth";
 
 export async function PATCH(
   req: NextRequest,
@@ -9,21 +10,62 @@ export async function PATCH(
 ) {
   try {
     const { id } = await context.params;
-    const body = (await req.json()) as { matchedTaskId: string | null };
-    const nextTaskId = body.matchedTaskId?.trim() || null;
+    const body = (await req.json()) as {
+      matchedTaskId?: string | null;
+      isArchived?: boolean;
+    };
+
+    // การ "จัดเก็บ" (Archive) เป็นอำนาจของ Admin เท่านั้น
+    if (body.isArchived !== undefined) {
+      const adminCheck = await requireAdminUser();
+      if (adminCheck.error) {
+        return NextResponse.json(
+          { error: adminCheck.error },
+          { status: adminCheck.status }
+        );
+      }
+    } else {
+      const editorCheck = await requireEditorUser();
+      if (editorCheck.error) {
+        return NextResponse.json(
+          { error: editorCheck.error },
+          { status: editorCheck.status }
+        );
+      }
+    }
 
     const existing = await prisma.lineMessageLog.findUnique({ where: { id } });
     if (!existing) {
-      return NextResponse.json({ error: "ไม่พบรายการข้อความนี้" }, { status: 404 });
+      return NextResponse.json(
+        { error: "ไม่พบรายการข้อความนี้" },
+        { status: 404 }
+      );
+    }
+
+    const updateData: {
+      matchedTaskId?: string | null;
+      matchMethod?: string;
+      matchConfidence?: number;
+      isArchived?: boolean;
+      archivedAt?: Date | null;
+    } = {};
+
+    let nextTaskId: string | null | undefined = undefined;
+    if (body.matchedTaskId !== undefined) {
+      nextTaskId = body.matchedTaskId?.trim() || null;
+      updateData.matchedTaskId = nextTaskId;
+      updateData.matchMethod = nextTaskId ? "manual" : "unmatched";
+      updateData.matchConfidence = nextTaskId ? 1.0 : 0;
+    }
+
+    if (body.isArchived !== undefined) {
+      updateData.isArchived = Boolean(body.isArchived);
+      updateData.archivedAt = body.isArchived ? new Date() : null;
     }
 
     const updated = await prisma.lineMessageLog.update({
       where: { id },
-      data: {
-        matchedTaskId: nextTaskId,
-        matchMethod: nextTaskId ? "manual" : "unmatched",
-        matchConfidence: nextTaskId ? 1.0 : 0,
-      },
+      data: updateData,
     });
 
     // หากมีไฟล์แนบและเลือกผูกเข้าภารกิจใหม่ ให้สร้าง Evidence เข้าภารกิจนั้นด้วย
@@ -38,7 +80,9 @@ export async function PATCH(
             fileName: existing.fileName || "LINE-file",
             fileUrl: existing.fileUrl,
             fileType: existing.fileType || "application/octet-stream",
-            note: `จัดหมวดหมู่จาก LINE โดยผู้ดูแล (ผู้ส่ง: ${existing.senderName})`,
+            note:
+              existing.textContent ||
+              `จัดหมวดหมู่จาก LINE โดยผู้ดูแล (ผู้ส่ง: ${existing.senderName})`,
             uploadedBy: `${existing.senderName} (LINE)`,
           },
         });
@@ -56,7 +100,7 @@ export async function PATCH(
   } catch (error) {
     console.error("PATCH /api/line/logs/[id] error:", error);
     return NextResponse.json(
-      { error: "ไม่สามารถเปลี่ยนภารกิจของข้อความนี้ได้" },
+      { error: "ไม่สามารถอัปเดตรายการข้อความนี้ได้" },
       { status: 500 }
     );
   }
@@ -67,6 +111,14 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const adminCheck = await requireAdminUser();
+    if (adminCheck.error) {
+      return NextResponse.json(
+        { error: adminCheck.error },
+        { status: adminCheck.status }
+      );
+    }
+
     const { id } = await context.params;
     const existing = await prisma.lineMessageLog.findUnique({ where: { id } });
 
@@ -80,12 +132,10 @@ export async function DELETE(
     await prisma.lineMessageLog.delete({ where: { id } });
 
     if (existing.fileUrl) {
-      // ลบ Evidence ที่ผูกกับไฟล์เดียวกัน (ถ้ามี)
       await prisma.evidence.deleteMany({
         where: { fileUrl: existing.fileUrl },
       });
 
-      // ลบไฟล์จริงบนดิสก์หากอยู่ใน /uploads/
       if (existing.fileUrl.startsWith("/uploads/")) {
         const filePath = path.join(process.cwd(), "public", existing.fileUrl);
         await unlink(filePath).catch(() => {});

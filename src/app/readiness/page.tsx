@@ -20,11 +20,17 @@ import {
   Trash2,
   Search,
   Sparkles,
+  Archive,
+  ArchiveRestore,
+  LogIn,
+  UserCheck,
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
 import { getMediaKind } from "@/lib/media";
 import MediaPreviewCard from "@/components/MediaPreviewCard";
+import AuthProfileModal from "@/components/AuthProfileModal";
+import { PersonItem } from "@/types/project";
 
 interface ReadinessCommittee {
   id: string;
@@ -55,6 +61,8 @@ interface ReadinessLog {
   fileName: string | null;
   fileUrl: string | null;
   fileType: string | null;
+  isArchived?: boolean;
+  archivedAt?: string | null;
   createdAt: string;
   matchedTask?: {
     id: string;
@@ -127,8 +135,16 @@ export default function ReadinessPage() {
   const [savingLogId, setSavingLogId] = useState<string | null>(null);
   const [savedLogId, setSavedLogId] = useState<string | null>(null);
   const [deletingLogId, setDeletingLogId] = useState<string | null>(null);
+  const [archivingLogId, setArchivingLogId] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const [captioning, setCaptioning] = useState(false);
   const [captionNotice, setCaptionNotice] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<PersonItem | null>(null);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+
+  const isAdmin = currentUser?.role === "ADMIN";
+  const canEdit =
+    currentUser?.role === "ADMIN" || currentUser?.role === "HEAD";
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -191,6 +207,25 @@ export default function ReadinessPage() {
     }
   };
 
+  const handleArchiveLog = async (logId: string, archive: boolean) => {
+    setArchivingLogId(logId);
+    try {
+      const res = await fetch(`/api/line/logs/${encodeURIComponent(logId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isArchived: archive }),
+      });
+      if (res.ok) {
+        await fetchData();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "ไม่สามารถจัดเก็บรายการนี้ได้");
+      }
+    } finally {
+      setArchivingLogId(null);
+    }
+  };
+
   const handleRunAiCaption = async () => {
     setCaptioning(true);
     setCaptionNotice(null);
@@ -212,6 +247,10 @@ export default function ReadinessPage() {
 
   useEffect(() => {
     fetchData();
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { user: null }))
+      .then((json) => setCurrentUser(json.user ?? null))
+      .catch(() => {});
   }, [fetchData]);
 
   const filteredTasks = useMemo(() => {
@@ -249,6 +288,7 @@ export default function ReadinessPage() {
     const q = searchQuery.trim().toLowerCase();
     const list = data.mediaItems ?? data.photos ?? [];
     return list.filter((p) => {
+      if (!showArchived && p.isArchived) return false;
       const matchC =
         selectedCommittee === "ALL" ||
         !p.matchedTask ||
@@ -270,13 +310,14 @@ export default function ReadinessPage() {
         (p.matchedTask?.title || "").toLowerCase().includes(q);
       return matchC && matchD && matchKind && matchQ;
     });
-  }, [data, selectedCommittee, selectedDept, selectedMediaKind, searchQuery]);
+  }, [data, selectedCommittee, selectedDept, selectedMediaKind, searchQuery, showArchived]);
 
   const filteredTextLogs = useMemo(() => {
     if (!data) return [];
     const q = searchQuery.trim().toLowerCase();
     return data.recentLogs.filter((l) => {
       if (!l.textContent) return false;
+      if (!showArchived && l.isArchived) return false;
       const matchC =
         selectedCommittee === "ALL" ||
         !l.matchedTask ||
@@ -295,7 +336,12 @@ export default function ReadinessPage() {
         (l.matchedTask?.title || "").toLowerCase().includes(q);
       return matchC && matchD && matchQ;
     });
-  }, [data, selectedCommittee, selectedDept, searchQuery]);
+  }, [data, selectedCommittee, selectedDept, searchQuery, showArchived]);
+
+  const archivedCount = useMemo(
+    () => (data?.recentLogs ?? []).filter((l) => l.isArchived).length,
+    [data]
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -322,17 +368,42 @@ export default function ReadinessPage() {
           </div>
 
           <div className="flex items-center gap-2">
+            {canEdit && (
+              <button
+                type="button"
+                disabled={captioning}
+                onClick={handleRunAiCaption}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition shadow-xs"
+                title="ให้ AI จับคู่ข้อความของผู้ส่งคนเดียวกันในเวลาใกล้เคียงกันมาสร้างคำบรรยายใต้รูป/ไฟล์"
+              >
+                <Sparkles className={`w-4 h-4 ${captioning ? "animate-spin" : ""}`} />
+                <span className="hidden sm:inline">
+                  {captioning ? "AI กำลังจับคู่..." : "AI จับคู่คำบรรยายรูป"}
+                </span>
+              </button>
+            )}
             <button
               type="button"
-              disabled={captioning}
-              onClick={handleRunAiCaption}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition shadow-xs"
-              title="ให้ AI จับคู่ข้อความของผู้ส่งคนเดียวกันในเวลาใกล้เคียงกันมาสร้างคำบรรยายใต้รูป/ไฟล์"
+              onClick={() => setShowAuthModal(true)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition ${
+                currentUser
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
             >
-              <Sparkles className={`w-4 h-4 ${captioning ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">
-                {captioning ? "AI กำลังจับคู่..." : "AI จับคู่คำบรรยายรูป"}
-              </span>
+              {currentUser ? (
+                <>
+                  <UserCheck className="w-4 h-4 text-indigo-600" />
+                  <span className="hidden md:inline max-w-[110px] truncate">
+                    {currentUser.fullName.replace(/^(นาย|นางสาว|นาง|ว่าที่\s*ร\.ต\.หญิง)\s*/, "")}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-4 h-4" />
+                  <span className="hidden md:inline">เข้าสู่ระบบ</span>
+                </>
+              )}
             </button>
             <button
               onClick={fetchData}
@@ -559,24 +630,47 @@ export default function ReadinessPage() {
               </div>
             </div>
 
-            {/* Latest LINE Text Messages Feed (ALWAYS visible at top with inline task assign + save) */}
-            {filteredTextLogs.length > 0 && (
+            {/* Latest LINE Text Messages Feed (ALWAYS visible at top; controls only for Admin/Head) */}
+            {(filteredTextLogs.length > 0 || (isAdmin && archivedCount > 0)) && (
               <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-3">
-                <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-blue-600" />
-                  ข้อความรายงานจากกลุ่ม LINE ({filteredTextLogs.length} ข้อความ)
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-bold text-slate-800 inline-flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-blue-600" />
+                    ข้อความรายงานจากกลุ่ม LINE ({filteredTextLogs.length} ข้อความ)
+                  </h3>
+                  {isAdmin && archivedCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowArchived((v) => !v)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                        showArchived
+                          ? "bg-amber-50 border-amber-300 text-amber-800"
+                          : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                      {showArchived
+                        ? "ซ่อนรายการที่จัดเก็บแล้ว"
+                        : `ดูรายการที่จัดเก็บแล้ว (${archivedCount})`}
+                    </button>
+                  )}
+                </div>
                 <div className="space-y-2.5">
-                  {filteredTextLogs.slice(0, 30).map((log) => {
+                  {filteredTextLogs.slice(0, 40).map((log) => {
                     const currentVal =
                       draftTaskMap[log.id] ?? log.matchedTask?.id ?? "";
                     const isSaving = savingLogId === log.id;
                     const isSaved = savedLogId === log.id;
+                    const isArchiving = archivingLogId === log.id;
 
                     return (
                       <div
                         key={log.id}
-                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                        className={`rounded-xl border p-3.5 text-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3 ${
+                          log.isArchived
+                            ? "border-amber-200 bg-amber-50/40"
+                            : "border-slate-200 bg-slate-50/70"
+                        }`}
                       >
                         <div className="flex items-start gap-3 flex-1 min-w-0">
                           <div className="w-9 h-9 rounded-lg bg-blue-100 text-blue-700 font-bold text-[10px] flex items-center justify-center shrink-0">
@@ -601,6 +695,11 @@ export default function ReadinessPage() {
                                   รอจัดเข้าภารกิจ
                                 </span>
                               )}
+                              {log.isArchived && (
+                                <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold">
+                                  จัดเก็บในระบบแล้ว
+                                </span>
+                              )}
                               <span className="text-[11px] text-slate-400 tabular-nums">
                                 {formatThaiDateTimeBE(log.createdAt)}
                               </span>
@@ -613,74 +712,115 @@ export default function ReadinessPage() {
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0 w-full lg:w-auto">
-                          <select
-                            value={currentVal}
-                            onChange={(e) =>
-                              setDraftTaskMap((prev) => ({
-                                ...prev,
-                                [log.id]: e.target.value,
-                              }))
-                            }
-                            className="flex-1 lg:w-64 text-xs rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          >
-                            <option value="">-- เลือกกลุ่มงาน / ภารกิจ --</option>
-                            {data.committees.map((c) => {
-                              const cTasks = (data.allTaskOptions ?? []).filter(
-                                (t) => t.committeeId === c.id
-                              );
-                              if (cTasks.length === 0) return null;
-                              return (
-                                <optgroup
-                                  key={c.id}
-                                  label={`${c.id}: ${c.name}`}
+                        {/* ปุ่มจัดการ: เฉพาะ Admin/Head เท่านั้นที่แก้ไขได้ และ Admin เท่านั้นที่กดจัดเก็บ/ลบได้ */}
+                        {canEdit && (
+                          <div className="flex items-center gap-1.5 shrink-0 w-full lg:w-auto flex-wrap">
+                            {!log.isArchived && (
+                              <>
+                                <select
+                                  value={currentVal}
+                                  onChange={(e) =>
+                                    setDraftTaskMap((prev) => ({
+                                      ...prev,
+                                      [log.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="flex-1 lg:w-56 text-xs rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 >
-                                  {cTasks.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                      {t.id} — {t.title}
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              );
-                            })}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={() => handleAssignTask(log.id)}
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
-                              isSaved
-                                ? "bg-emerald-600 text-white"
-                                : "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                            }`}
-                          >
-                            {isSaved ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                บันทึกแล้ว
-                              </>
-                            ) : (
-                              <>
-                                <Save className="w-3.5 h-3.5" />
-                                {isSaving ? "..." : "บันทึก"}
+                                  <option value="">-- เลือกกลุ่มงาน / ภารกิจ --</option>
+                                  {data.committees.map((c) => {
+                                    const cTasks = (data.allTaskOptions ?? []).filter(
+                                      (t) => t.committeeId === c.id
+                                    );
+                                    if (cTasks.length === 0) return null;
+                                    return (
+                                      <optgroup
+                                        key={c.id}
+                                        label={`${c.id}: ${c.name}`}
+                                      >
+                                        {cTasks.map((t) => (
+                                          <option key={t.id} value={t.id}>
+                                            {t.id} — {t.title}
+                                          </option>
+                                        ))}
+                                      </optgroup>
+                                    );
+                                  })}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() => handleAssignTask(log.id)}
+                                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+                                    isSaved
+                                      ? "bg-emerald-600 text-white"
+                                      : "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                                  }`}
+                                >
+                                  {isSaved ? (
+                                    <>
+                                      <Check className="w-3.5 h-3.5" />
+                                      บันทึกแล้ว
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Save className="w-3.5 h-3.5" />
+                                      {isSaving ? "..." : "บันทึก"}
+                                    </>
+                                  )}
+                                </button>
                               </>
                             )}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={deletingLogId === log.id}
-                            onClick={() =>
-                              handleDeleteLog(
-                                log.id,
-                                log.textContent || log.fileName || "ข้อความจาก LINE"
-                              )
-                            }
-                            className="p-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-50 shrink-0"
-                            title="ลบรายการนี้"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+
+                            {isAdmin && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={isArchiving}
+                                  onClick={() =>
+                                    handleArchiveLog(log.id, !log.isArchived)
+                                  }
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 border transition ${
+                                    log.isArchived
+                                      ? "border-amber-300 bg-white text-amber-700 hover:bg-amber-50"
+                                      : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                  }`}
+                                  title={
+                                    log.isArchived
+                                      ? "นำกลับมาจากรายการจัดเก็บ"
+                                      : "จัดเก็บเข้าฐานข้อมูลและซ่อนปุ่ม (เฉพาะ Admin)"
+                                  }
+                                >
+                                  {log.isArchived ? (
+                                    <>
+                                      <ArchiveRestore className="w-3.5 h-3.5" />
+                                      ยกเลิกจัดเก็บ
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Archive className="w-3.5 h-3.5" />
+                                      {isArchiving ? "..." : "จัดเก็บ"}
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={deletingLogId === log.id}
+                                  onClick={() =>
+                                    handleDeleteLog(
+                                      log.id,
+                                      log.textContent || log.fileName || "ข้อความจาก LINE"
+                                    )
+                                  }
+                                  className="p-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 disabled:opacity-50 shrink-0"
+                                  title="ลบรายการนี้ (เฉพาะ Admin)"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -723,70 +863,94 @@ export default function ReadinessPage() {
                           }`}
                           createdAt={item.createdAt}
                           defaultExpanded={true}
-                          onDelete={() =>
-                            handleDeleteLog(
-                              item.id,
-                              item.fileName || item.textContent || "สื่อจาก LINE"
-                            )
+                          onDelete={
+                            isAdmin
+                              ? () =>
+                                  handleDeleteLog(
+                                    item.id,
+                                    item.fileName ||
+                                      item.textContent ||
+                                      "สื่อจาก LINE"
+                                  )
+                              : undefined
                           }
                         />
 
-                        {/* เลือกกลุ่มงาน/ภารกิจแล้วบันทึกได้เลย */}
-                        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2">
-                          <select
-                            value={currentVal}
-                            onChange={(e) =>
-                              setDraftTaskMap((prev) => ({
-                                ...prev,
-                                [item.id]: e.target.value,
-                              }))
-                            }
-                            className="flex-1 min-w-0 text-xs rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            title="เลือกกลุ่มงาน/ภารกิจ"
-                          >
-                            <option value="">-- เลือกกลุ่มงาน / ภารกิจ --</option>
-                            {data.committees.map((c) => {
-                              const cTasks = (data.allTaskOptions ?? []).filter(
-                                (t) => t.committeeId === c.id
-                              );
-                              if (cTasks.length === 0) return null;
-                              return (
-                                <optgroup
-                                  key={c.id}
-                                  label={`${c.id}: ${c.name}`}
+                        {/* เลือกกลุ่มงาน/ภารกิจแล้วบันทึกได้เลย (เฉพาะ Admin / หัวหน้าฝ่าย) */}
+                        {canEdit && (
+                          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-2">
+                            {!item.isArchived && (
+                              <>
+                                <select
+                                  value={currentVal}
+                                  onChange={(e) =>
+                                    setDraftTaskMap((prev) => ({
+                                      ...prev,
+                                      [item.id]: e.target.value,
+                                    }))
+                                  }
+                                  className="flex-1 min-w-0 text-xs rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                  title="เลือกกลุ่มงาน/ภารกิจ"
                                 >
-                                  {cTasks.map((t) => (
-                                    <option key={t.id} value={t.id}>
-                                      {t.id} — {t.title}
-                                    </option>
-                                  ))}
-                                </optgroup>
-                              );
-                            })}
-                          </select>
-                          <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={() => handleAssignTask(item.id)}
-                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
-                              isSaved
-                                ? "bg-emerald-600 text-white"
-                                : "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                            }`}
-                          >
-                            {isSaved ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                บันทึกแล้ว
-                              </>
-                            ) : (
-                              <>
-                                <Save className="w-3.5 h-3.5" />
-                                {isSaving ? "..." : "บันทึก"}
+                                  <option value="">-- เลือกกลุ่มงาน / ภารกิจ --</option>
+                                  {data.committees.map((c) => {
+                                    const cTasks = (data.allTaskOptions ?? []).filter(
+                                      (t) => t.committeeId === c.id
+                                    );
+                                    if (cTasks.length === 0) return null;
+                                    return (
+                                      <optgroup
+                                        key={c.id}
+                                        label={`${c.id}: ${c.name}`}
+                                      >
+                                        {cTasks.map((t) => (
+                                          <option key={t.id} value={t.id}>
+                                            {t.id} — {t.title}
+                                          </option>
+                                        ))}
+                                      </optgroup>
+                                    );
+                                  })}
+                                </select>
+                                <button
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() => handleAssignTask(item.id)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition ${
+                                    isSaved
+                                      ? "bg-emerald-600 text-white"
+                                      : "bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
+                                  }`}
+                                >
+                                  {isSaved ? (
+                                    <Check className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Save className="w-3.5 h-3.5" />
+                                  )}
+                                  {isSaved ? "แล้ว" : isSaving ? "..." : "บันทึก"}
+                                </button>
                               </>
                             )}
-                          </button>
-                        </div>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                disabled={archivingLogId === item.id}
+                                onClick={() =>
+                                  handleArchiveLog(item.id, !item.isArchived)
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-semibold border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 shrink-0"
+                                title={
+                                  item.isArchived
+                                    ? "ยกเลิกจัดเก็บ"
+                                    : "จัดเก็บเข้าฐานข้อมูลและซ่อนปุ่ม"
+                                }
+                              >
+                                <Archive className="w-3.5 h-3.5" />
+                                {item.isArchived ? "คืน" : "จัดเก็บ"}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -968,6 +1132,13 @@ export default function ReadinessPage() {
           </>
         )}
       </main>
+
+      <AuthProfileModal
+        open={showAuthModal}
+        currentUser={currentUser}
+        onClose={() => setShowAuthModal(false)}
+        onAuthChange={(u) => setCurrentUser(u)}
+      />
     </div>
   );
 }

@@ -43,6 +43,10 @@ export default function HomePage() {
   const [currentUser, setCurrentUser] = useState<PersonItem | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
 
+  const isAdmin = currentUser?.role === "ADMIN";
+  const canEdit =
+    currentUser?.role === "ADMIN" || currentUser?.role === "HEAD";
+
   const fetchProjectData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     else setRefreshing(true);
@@ -238,13 +242,15 @@ export default function HomePage() {
               )}
             </button>
 
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 shadow-xs transition"
-            >
-              <Plus className="w-4 h-4" />
-              <span className="hidden sm:inline">เพิ่มภารกิจ</span>
-            </button>
+            {canEdit && (
+              <button
+                onClick={() => setShowAddModal(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-700 shadow-xs transition"
+              >
+                <Plus className="w-4 h-4" />
+                <span className="hidden sm:inline">เพิ่มภารกิจ</span>
+              </button>
+            )}
 
             <button
               onClick={() => fetchProjectData(true)}
@@ -273,6 +279,7 @@ export default function HomePage() {
             statusCounts={data.statusCounts}
             committees={data.committees}
             people={data.people ?? []}
+            canEdit={canEdit}
             onSelectCommittee={(cid) => {
               setSelectedCommitteeId(cid);
               setView("kanban");
@@ -293,7 +300,10 @@ export default function HomePage() {
             onOpenTask={(taskId) => setSelectedTaskId(taskId)}
           />
         ) : view === "team" ? (
-          <TeamManagementPanel onUpdated={() => fetchProjectData(true)} />
+          <TeamManagementPanel
+            isAdmin={isAdmin}
+            onUpdated={() => fetchProjectData(true)}
+          />
         ) : (
           <div className="space-y-4">
             {/* Kanban Filter Bar */}
@@ -370,6 +380,7 @@ export default function HomePage() {
 
             <KanbanBoard
               tasks={filteredTasks}
+              canEdit={canEdit}
               onStatusChange={handleStatusChange}
               onSelectTask={(task) => setSelectedTaskId(task.id)}
             />
@@ -381,6 +392,7 @@ export default function HomePage() {
       <TaskDetailModal
         task={selectedTask}
         people={data?.people ?? []}
+        canEdit={canEdit}
         onClose={() => setSelectedTaskId(null)}
         onUpdated={() => fetchProjectData(true)}
       />

@@ -28,15 +28,25 @@ interface TeamMemberRow {
 }
 
 interface TeamManagementPanelProps {
+  isAdmin: boolean;
   onUpdated: () => Promise<void>;
 }
 
 export default function TeamManagementPanel({
+  isAdmin,
   onUpdated,
 }: TeamManagementPanelProps) {
   const [members, setMembers] = useState<TeamMemberRow[]>([]);
   const [drafts, setDrafts] = useState<
-    Record<string, { department: string; lineDisplayName: string; username: string }>
+    Record<
+      string,
+      {
+        department: string;
+        lineDisplayName: string;
+        username: string;
+        role: string;
+      }
+    >
   >({});
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -61,13 +71,19 @@ export default function TeamManagementPanel({
         setMembers(list);
         const initDrafts: Record<
           string,
-          { department: string; lineDisplayName: string; username: string }
+          {
+            department: string;
+            lineDisplayName: string;
+            username: string;
+            role: string;
+          }
         > = {};
         for (const m of list) {
           initDrafts[m.id] = {
             department: m.department || "",
             lineDisplayName: m.lineDisplayName || "",
             username: m.username || m.id.toLowerCase(),
+            role: m.role || "MEMBER",
           };
         }
         setDrafts(initDrafts);
@@ -98,6 +114,7 @@ export default function TeamManagementPanel({
           department: d.department,
           lineDisplayName: d.lineDisplayName,
           username: d.username,
+          role: d.role,
         }),
       });
       const json = await res.json();
@@ -202,14 +219,16 @@ export default function TeamManagementPanel({
             </div>
             <div className="text-[11px] text-blue-100">ผูกชื่อ LINE แล้ว</div>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowAdd((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white text-indigo-800 text-xs font-bold hover:bg-blue-50 shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            เพิ่มสมาชิก
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowAdd((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white text-indigo-800 text-xs font-bold hover:bg-blue-50 shadow-xs"
+            >
+              <Plus className="w-4 h-4" />
+              เพิ่มสมาชิก
+            </button>
+          )}
         </div>
       </div>
 
@@ -322,12 +341,12 @@ export default function TeamManagementPanel({
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
               <tr>
-                <th className="px-3 py-3 font-semibold">Username</th>
+                <th className="px-3 py-3 font-semibold">Username / สิทธิ์</th>
                 <th className="px-3 py-3 font-semibold">ชื่อ-นามสกุล / ตำแหน่ง</th>
                 <th className="px-3 py-3 font-semibold">ฝ่ายรับผิดชอบ</th>
                 <th className="px-3 py-3 font-semibold">ชื่อที่อยู่ใน LINE (สำหรับผูกอัตโนมัติ)</th>
                 <th className="px-3 py-3 font-semibold text-center">สถานะ LINE</th>
-                <th className="px-3 py-3 font-semibold text-right">จัดการ</th>
+                {isAdmin && <th className="px-3 py-3 font-semibold text-right">จัดการ</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -336,12 +355,14 @@ export default function TeamManagementPanel({
                   department: m.department || "",
                   lineDisplayName: m.lineDisplayName || "",
                   username: m.username || m.id.toLowerCase(),
+                  role: m.role || "MEMBER",
                 };
                 return (
                   <tr key={m.id} className="hover:bg-slate-50/80">
-                    <td className="px-3 py-2.5 whitespace-nowrap">
+                    <td className="px-3 py-2.5 whitespace-nowrap space-y-1">
                       <input
                         type="text"
+                        disabled={!isAdmin}
                         value={d.username}
                         onChange={(e) =>
                           setDrafts((prev) => ({
@@ -349,13 +370,31 @@ export default function TeamManagementPanel({
                             [m.id]: { ...d, username: e.target.value },
                           }))
                         }
-                        className="w-20 font-mono font-bold text-blue-700 bg-slate-50 border border-slate-200 rounded px-2 py-1"
+                        className="w-20 font-mono font-bold text-blue-700 bg-slate-50 border border-slate-200 rounded px-2 py-1 disabled:opacity-75"
                       />
-                      {m.role === "ADMIN" && (
-                        <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">
-                          ADMIN
-                        </span>
-                      )}
+                      <div>
+                        <select
+                          disabled={!isAdmin}
+                          value={d.role}
+                          onChange={(e) =>
+                            setDrafts((prev) => ({
+                              ...prev,
+                              [m.id]: { ...d, role: e.target.value },
+                            }))
+                          }
+                          className={`text-[10px] font-bold rounded px-1.5 py-0.5 border ${
+                            d.role === "ADMIN"
+                              ? "bg-purple-100 text-purple-800 border-purple-200"
+                              : d.role === "HEAD"
+                              ? "bg-blue-100 text-blue-800 border-blue-200"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
+                          }`}
+                        >
+                          <option value="ADMIN">ADMIN (ผู้ดูแลระบบ)</option>
+                          <option value="HEAD">HEAD (หัวหน้าฝ่าย)</option>
+                          <option value="MEMBER">MEMBER (ดูอย่างเดียว)</option>
+                        </select>
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 min-w-[180px]">
                       <div className="font-bold text-slate-800">{m.fullName}</div>
@@ -366,6 +405,7 @@ export default function TeamManagementPanel({
                     <td className="px-3 py-2.5 min-w-[200px]">
                       <input
                         type="text"
+                        disabled={!isAdmin}
                         value={d.department}
                         onChange={(e) =>
                           setDrafts((prev) => ({
@@ -374,7 +414,7 @@ export default function TeamManagementPanel({
                           }))
                         }
                         placeholder="ระบุฝ่ายรับผิดชอบ"
-                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                        className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:bg-slate-50"
                       />
                     </td>
                     <td className="px-3 py-2.5 min-w-[200px]">
@@ -382,6 +422,7 @@ export default function TeamManagementPanel({
                         <MessageSquare className="w-3.5 h-3.5 text-emerald-600 absolute left-2.5 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
+                          disabled={!isAdmin}
                           value={d.lineDisplayName}
                           onChange={(e) =>
                             setDrafts((prev) => ({
@@ -390,7 +431,7 @@ export default function TeamManagementPanel({
                             }))
                           }
                           placeholder="กรอกชื่อใน LINE ให้ตรง..."
-                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/30 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+                          className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/30 focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-75"
                         />
                       </div>
                     </td>
@@ -410,27 +451,29 @@ export default function TeamManagementPanel({
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleSaveRow(m)}
-                          disabled={savingId === m.id}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          {savingId === m.id ? "..." : "บันทึก"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleResetPassword(m)}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-amber-700 hover:bg-amber-50"
-                          title="เปลี่ยน/รีเซ็ตรหัสผ่าน"
-                        >
-                          <KeyRound className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </td>
+                    {isAdmin && (
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveRow(m)}
+                            disabled={savingId === m.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            {savingId === m.id ? "..." : "บันทึก"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleResetPassword(m)}
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-amber-700 hover:bg-amber-50"
+                            title="เปลี่ยน/รีเซ็ตรหัสผ่าน"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

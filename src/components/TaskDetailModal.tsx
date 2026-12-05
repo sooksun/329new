@@ -37,6 +37,7 @@ import MediaPreviewCard from "@/components/MediaPreviewCard";
 interface TaskDetailModalProps {
   task: TaskItem | null;
   people: PersonItem[];
+  canEdit?: boolean;
   onClose: () => void;
   onUpdated: () => Promise<void>;
 }
@@ -50,6 +51,7 @@ interface DraftAssignment {
 export default function TaskDetailModal({
   task,
   people,
+  canEdit = false,
   onClose,
   onUpdated,
 }: TaskDetailModalProps) {
@@ -312,6 +314,11 @@ export default function TaskDetailModal({
 
         {/* Scrollable Body */}
         <div className="p-5 overflow-y-auto space-y-6 flex-1">
+          {!canEdit && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 font-medium">
+              โหมดดูข้อมูลอย่างเดียว — กรุณาเข้าสู่ระบบด้วยบัญชี <strong>ผู้ดูแลระบบ (Admin)</strong> หรือ <strong>หัวหน้าฝ่ายงาน (Head)</strong> เพื่อแก้ไขและบันทึกข้อมูล
+            </div>
+          )}
           {/* Two-Sided Assignees Box (หัวหน้าคณะกรรมการ & ครูผู้รับผิดชอบ) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* ฝ่ายที่ 1: หัวหน้าคณะกรรมการที่รับผิดชอบ */}
@@ -780,21 +787,23 @@ export default function TaskDetailModal({
             onClick={onClose}
             className="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-200/70 transition"
           >
-            ยกเลิก
+            {canEdit ? "ยกเลิก" : "ปิดหน้าต่าง"}
           </button>
-          <button
-            type="button"
-            onClick={handleSaveProgress}
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 shadow-sm transition"
-          >
-            {saving ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Save className="w-4 h-4" />
-            )}
-            บันทึกความคืบหน้า ({liveProgress}%)
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={handleSaveProgress}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 shadow-sm transition"
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              บันทึกความคืบหน้า ({liveProgress}%)
+            </button>
+          )}
         </div>
       </div>
     </div>

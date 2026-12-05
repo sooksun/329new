@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireEditorUser } from "@/lib/auth";
 
-/**
- * ผูกผู้ส่ง LINE (lineUserId / logId) เข้ากับบุคลากร (Person) และฝ่ายรับผิดชอบ
- * พร้อมอัปเดตย้อนหลังให้ทุกข้อความของ lineUserId เดียวกัน
- */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireEditorUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
     const body = (await req.json()) as {
       logId?: string;
       lineUserId?: string | null;

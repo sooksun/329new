@@ -107,13 +107,16 @@ model LineMessageLog {
   fileType         String?
   matchedTaskId    String?
   matchedTask      Task?    @relation(fields: [matchedTaskId], references: [id], onDelete: SetNull)
-  matchMethod      String   @default("unmatched") // code | gemini | keyword | context | manual | unmatched
-  matchConfidence  Float    @default(0)
-  createdAt        DateTime @default(now())
+  matchMethod      String    @default("unmatched") // code | gemini | keyword | context | manual | unmatched
+  matchConfidence  Float     @default(0)
+  isArchived       Boolean   @default(false)
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
 
   @@index([createdAt])
   @@index([sourceId, createdAt])
   @@index([lineUserId])
+  @@index([isArchived, createdAt])
 }
 
 model Meeting {

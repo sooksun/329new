@@ -25,6 +25,7 @@ interface DashboardSummaryProps {
   statusCounts: Record<TaskStatus, number>;
   committees: CommitteeItem[];
   people: PersonItem[];
+  canEdit?: boolean;
   onSelectCommittee: (committeeId: string) => void;
   onSelectTask: (task: TaskItem) => void;
   onUpdateDueDate: (taskId: string, newDueDateIso: string) => Promise<void>;
@@ -73,6 +74,7 @@ export default function DashboardSummary({
   statusCounts,
   committees,
   people,
+  canEdit = false,
   onSelectCommittee,
   onSelectTask,
   onUpdateDueDate,
@@ -417,6 +419,7 @@ export default function DashboardSummary({
                     >
                       <ThaiDateTimePicker
                         compact
+                        disabled={!canEdit}
                         value={task.dueDate}
                         onChange={(iso) => onUpdateDueDate(task.id, iso)}
                       />
