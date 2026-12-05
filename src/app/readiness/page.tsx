@@ -178,7 +178,34 @@ export default function ReadinessPage() {
         setTimeout(() => {
           setSavedLogId((prev) => (prev === logId ? null : prev));
         }, 2500);
-        await fetchData();
+        // อัปเดตเฉพาะรายการนั้นใน state แบบ AJAX (ไม่รีเฟรชทั้งหน้า ไม่เด้งขึ้นด้านบน)
+        setData((prev) => {
+          if (!prev) return prev;
+          const chosenOpt = (prev.allTaskOptions ?? []).find(
+            (t) => t.id === chosenTaskId
+          );
+          const nextMatched = chosenOpt
+            ? {
+                id: chosenOpt.id,
+                title: chosenOpt.title,
+                department: chosenOpt.department,
+                progress: 0,
+                status: "IN_PROGRESS",
+                committeeId: chosenOpt.committeeId,
+              }
+            : null;
+          const patchLog = (l: ReadinessLog): ReadinessLog =>
+            l.id === logId ? { ...l, matchedTask: nextMatched } : l;
+          return {
+            ...prev,
+            recentLogs: prev.recentLogs.map(patchLog),
+            photos: prev.photos.map(patchLog),
+            mediaItems: prev.mediaItems?.map(patchLog),
+          };
+        });
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "บันทึกไม่สำเร็จ");
       }
     } finally {
       setSavingLogId(null);
@@ -197,7 +224,24 @@ export default function ReadinessPage() {
         method: "DELETE",
       });
       if (res.ok) {
-        await fetchData();
+        // ลบเฉพาะรายการนั้นออกจาก state ทันทีแบบ AJAX (ไม่รีเฟรชทั้งหน้า)
+        setData((prev) => {
+          if (!prev) return prev;
+          const nextRecent = prev.recentLogs.filter((l) => l.id !== logId);
+          const nextMedia = (prev.mediaItems ?? []).filter((l) => l.id !== logId);
+          const nextPhotos = prev.photos.filter((l) => l.id !== logId);
+          return {
+            ...prev,
+            recentLogs: nextRecent,
+            mediaItems: nextMedia,
+            photos: nextPhotos,
+            stats: {
+              ...prev.stats,
+              totalLineLogs: Math.max(0, prev.stats.totalLineLogs - 1),
+              totalPhotos: nextMedia.length,
+            },
+          };
+        });
       } else {
         const err = await res.json().catch(() => ({}));
         alert(err.error || "ลบรายการไม่สำเร็จ");
@@ -216,7 +260,21 @@ export default function ReadinessPage() {
         body: JSON.stringify({ isArchived: archive }),
       });
       if (res.ok) {
-        await fetchData();
+        const archivedAt = archive ? new Date().toISOString() : null;
+        // อัปเดตเฉพาะแถว/การ์ดนั้นแบบ AJAX ให้ซ่อนไปทันทีโดยไม่รีเฟรชหน้าจอ
+        setData((prev) => {
+          if (!prev) return prev;
+          const patchLog = (l: ReadinessLog): ReadinessLog =>
+            l.id === logId
+              ? { ...l, isArchived: archive, archivedAt }
+              : l;
+          return {
+            ...prev,
+            recentLogs: prev.recentLogs.map(patchLog),
+            photos: prev.photos.map(patchLog),
+            mediaItems: prev.mediaItems?.map(patchLog),
+          };
+        });
       } else {
         const err = await res.json().catch(() => ({}));
         alert(err.error || "ไม่สามารถจัดเก็บรายการนี้ได้");
