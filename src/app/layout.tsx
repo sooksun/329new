@@ -1,12 +1,5 @@
 import type { Metadata } from "next";
-import { Sarabun } from "next/font/google";
 import "./globals.css";
-
-const sarabun = Sarabun({
-  subsets: ["thai", "latin"],
-  weight: ["300", "400", "500", "600", "700"],
-  variable: "--font-sarabun",
-});
 
 export const metadata: Metadata = {
   title: "ระบบติดตามโครงการกีฬา 329 พญาไพรเกมส์ 2027",
@@ -20,7 +13,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="th" className={sarabun.variable}>
+    <html lang="th">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap"
+        />
+      </head>
       <body className="font-sans antialiased min-h-screen bg-slate-50 text-slate-900">
         {children}
       </body>
