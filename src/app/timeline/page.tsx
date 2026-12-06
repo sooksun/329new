@@ -96,7 +96,27 @@ function formatThaiFullDate(iso: string): string {
         timeZone: "Asia/Bangkok",
       })
     ) + 543;
-  return `${weekday}ที่ ${day} ${month} ${yearBE}`;
+  return `${weekday}ที่ ${day} ${month} พ.ศ. ${yearBE}`;
+}
+
+function formatThaiShortDateBE(iso: string): string {
+  const d = new Date(iso);
+  const day = d.toLocaleDateString("th-TH", {
+    day: "numeric",
+    timeZone: "Asia/Bangkok",
+  });
+  const month = d.toLocaleDateString("th-TH", {
+    month: "short",
+    timeZone: "Asia/Bangkok",
+  });
+  const yearBE =
+    Number(
+      d.toLocaleDateString("en-US", {
+        year: "numeric",
+        timeZone: "Asia/Bangkok",
+      })
+    ) + 543;
+  return `${day} ${month} ${yearBE}`;
 }
 
 function formatThaiTime(iso: string): string {
@@ -537,12 +557,15 @@ export default function TimelinePage() {
                             key={ev.id}
                             className="relative flex items-start gap-3 sm:gap-5 group"
                           >
-                            {/* Desktop Time Column (left of spine) */}
-                            <div className="hidden sm:flex flex-col items-end w-28 shrink-0 pt-2.5 pr-1 text-right">
-                              <span className="text-sm font-bold text-slate-800 tabular-nums">
+                            {/* Desktop Date (พ.ศ.) & Time Column (left of spine) */}
+                            <div className="hidden sm:flex flex-col items-end w-28 shrink-0 pt-2 pr-1 text-right">
+                              <span className="text-xs font-bold text-blue-700 tabular-nums">
+                                {formatThaiShortDateBE(ev.timestamp)}
+                              </span>
+                              <span className="text-sm font-extrabold text-slate-800 tabular-nums leading-tight">
                                 {formatThaiTime(ev.timestamp)}
                               </span>
-                              <span className="text-[11px] text-slate-400 truncate max-w-full">
+                              <span className="text-[11px] text-slate-400 truncate max-w-full mt-0.5">
                                 {ev.actorName.replace(
                                   /^(นาย|นางสาว|นาง|ว่าที่\s*ร\.ต\.หญิง)\s*/,
                                   ""
@@ -581,9 +604,10 @@ export default function TimelinePage() {
                                   )}
                                 </div>
 
-                                {/* Mobile Time Badge */}
-                                <span className="sm:hidden inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md tabular-nums">
-                                  <Clock className="w-3 h-3" />
+                                {/* Date (พ.ศ.) & Time Badge */}
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200/80 px-2.5 py-0.5 rounded-md tabular-nums">
+                                  <Calendar className="w-3 h-3 text-blue-600" />
+                                  {formatThaiShortDateBE(ev.timestamp)} •{" "}
                                   {formatThaiTime(ev.timestamp)}
                                 </span>
                               </div>

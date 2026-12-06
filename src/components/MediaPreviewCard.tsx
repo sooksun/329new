@@ -321,9 +321,10 @@ export default function MediaPreviewCard({
                 ? new Date(createdAt).toLocaleString("th-TH", {
                     day: "numeric",
                     month: "short",
+                    year: "numeric",
                     hour: "2-digit",
                     minute: "2-digit",
-                  })
+                  }) + " น."
                 : ""}
             </p>
           )}
@@ -384,9 +385,10 @@ export default function MediaPreviewCard({
               ? new Date(createdAt).toLocaleString("th-TH", {
                   day: "numeric",
                   month: "short",
+                  year: "numeric",
                   hour: "2-digit",
                   minute: "2-digit",
-                })
+                }) + " น."
               : "",
           ]
             .filter(Boolean)
