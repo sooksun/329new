@@ -138,6 +138,7 @@ export default function ReadinessPage() {
   const [archivingLogId, setArchivingLogId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [captioning, setCaptioning] = useState(false);
+  const [evaluating, setEvaluating] = useState(false);
   const [captionNotice, setCaptionNotice] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<PersonItem | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -303,6 +304,26 @@ export default function ReadinessPage() {
     }
   };
 
+  const handleRunAiEvaluateProgress = async () => {
+    setEvaluating(true);
+    setCaptionNotice(null);
+    try {
+      const res = await fetch("/api/ai/evaluate-progress", { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) {
+        setCaptionNotice(`❌ ${json.error || "ประเมินความคืบหน้าไม่สำเร็จ"}`);
+        return;
+      }
+      const modeText = json.usedAI ? "OpenAI" : "ระบบคำนวณอัตโนมัติ";
+      setCaptionNotice(
+        `📊 ${modeText} จัดกลุ่มข้อมูลใหม่ ${json.groupedLogsCount} รายการ • ประเมิน ${json.evaluatedTasksCount} ภารกิจ • อัปเดตความคืบหน้า ${json.updatedTasksCount} ภารกิจ → ความพร้อมรวมทั้งโครงการอยู่ที่ ${json.overallProgress}%`
+      );
+      await fetchData();
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
   useEffect(() => {
     fetchData();
     fetch("/api/auth/me", { cache: "no-store" })
@@ -427,18 +448,34 @@ export default function ReadinessPage() {
 
           <div className="flex items-center gap-2">
             {canEdit && (
-              <button
-                type="button"
-                disabled={captioning}
-                onClick={handleRunAiCaption}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition shadow-xs"
-                title="ให้ AI จับคู่ข้อความของผู้ส่งคนเดียวกันในเวลาใกล้เคียงกันมาสร้างคำบรรยายใต้รูป/ไฟล์"
-              >
-                <Sparkles className={`w-4 h-4 ${captioning ? "animate-spin" : ""}`} />
-                <span className="hidden sm:inline">
-                  {captioning ? "AI กำลังจับคู่..." : "AI จับคู่คำบรรยายรูป"}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={evaluating || captioning}
+                  onClick={handleRunAiEvaluateProgress}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition shadow-xs"
+                  title="ให้ AI จัดกลุ่มข้อมูลที่ยังไม่เข้าภารกิจและประเมินร้อยละ (%) ความคืบหน้าของทุกภารกิจที่มีหลักฐาน"
+                >
+                  <CheckCircle2
+                    className={`w-4 h-4 ${evaluating ? "animate-spin" : ""}`}
+                  />
+                  <span className="hidden sm:inline">
+                    {evaluating ? "AI กำลังประเมิน %..." : "AI ประเมิน % งาน"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  disabled={captioning || evaluating}
+                  onClick={handleRunAiCaption}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition shadow-xs"
+                  title="ให้ AI จับคู่ข้อความของผู้ส่งคนเดียวกันในเวลาใกล้เคียงกันมาสร้างคำบรรยายใต้รูป/ไฟล์"
+                >
+                  <Sparkles className={`w-4 h-4 ${captioning ? "animate-spin" : ""}`} />
+                  <span className="hidden sm:inline">
+                    {captioning ? "AI กำลังจับคู่..." : "AI จับคู่คำบรรยายรูป"}
+                  </span>
+                </button>
+              </>
             )}
             <button
               type="button"

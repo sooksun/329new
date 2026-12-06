@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { writeFile, mkdir } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
+import { evaluateTaskProgressWithAI } from "@/lib/ai-progress";
 import {
   buildDailyLineReport,
   classifyMessageToTask,
@@ -342,6 +343,11 @@ export async function POST(req: NextRequest) {
             where: { id: classified.taskId },
             data: { lastRecordedAt: new Date() },
           });
+          try {
+            await evaluateTaskProgressWithAI(classified.taskId);
+          } catch (evalErr) {
+            console.warn("LINE text auto-evaluate failed:", evalErr);
+          }
         }
         // โหมดบันทึกเงียบ (Silent Mode): ไม่ตอบกลับรบกวนในกลุ่ม LINE ยกเว้นเมื่อพิมพ์คำสั่งขอสรุป
         continue;
@@ -487,6 +493,11 @@ export async function POST(req: NextRequest) {
               data: { lastRecordedAt: new Date() },
             }),
           ]);
+          try {
+            await evaluateTaskProgressWithAI(matchedTaskId);
+          } catch (evalErr) {
+            console.warn("LINE media auto-evaluate failed:", evalErr);
+          }
         }
         // โหมดบันทึกเงียบ (Silent Mode): เก็บลงฐานข้อมูลเรียบร้อยโดยไม่โพสต์ตอบกลับในกลุ่ม LINE
       }

@@ -4,6 +4,7 @@ import path from "path";
 import { prisma } from "@/lib/prisma";
 import { requireEditorUser } from "@/lib/auth";
 import { detectLinkInfo } from "@/lib/media";
+import { evaluateTaskProgressWithAI } from "@/lib/ai-progress";
 
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 
@@ -88,6 +89,12 @@ export async function POST(req: NextRequest) {
         }),
       ]);
 
+      try {
+        await evaluateTaskProgressWithAI(taskId);
+      } catch (evalErr) {
+        console.warn("Auto-evaluate after link upload failed:", evalErr);
+      }
+
       return NextResponse.json(evidence, { status: 201 });
     }
 
@@ -157,6 +164,12 @@ export async function POST(req: NextRequest) {
         data: { lastRecordedAt: new Date() },
       }),
     ]);
+
+    try {
+      await evaluateTaskProgressWithAI(taskId);
+    } catch (evalErr) {
+      console.warn("Auto-evaluate after file upload failed:", evalErr);
+    }
 
     return NextResponse.json(evidence, { status: 201 });
   } catch (error) {

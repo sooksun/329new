@@ -3,6 +3,7 @@ import { unlink } from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/prisma";
 import { requireAdminUser, requireEditorUser } from "@/lib/auth";
+import { evaluateTaskProgressWithAI } from "@/lib/ai-progress";
 
 export async function PATCH(
   req: NextRequest,
@@ -89,14 +90,23 @@ export async function PATCH(
       }
     }
 
+    let evaluation = null;
     if (nextTaskId) {
       await prisma.task.update({
         where: { id: nextTaskId },
         data: { lastRecordedAt: new Date() },
       });
+      try {
+        evaluation = await evaluateTaskProgressWithAI(nextTaskId);
+      } catch (evalErr) {
+        console.warn("Auto-evaluate after log assign failed:", evalErr);
+      }
     }
 
-    return NextResponse.json(updated);
+    return NextResponse.json({
+      ...updated,
+      taskProgress: evaluation?.newProgress ?? null,
+    });
   } catch (error) {
     console.error("PATCH /api/line/logs/[id] error:", error);
     return NextResponse.json(
