@@ -54,6 +54,9 @@ const PERSON_DEFAULT_DEPARTMENTS: Record<string, string> = {
   T28: "11. ฝ่ายทะเบียนฯ / 2. ฝ่ายเลขานุการฯ",
   T29: "7. ฝ่ายปฐมพยาบาล",
   T30: "10. ฝ่ายรักษาความปลอดภัย",
+  V27: "4. ฝ่ายประชาสัมพันธ์",
+  V28: "7. ฝ่ายปฐมพยาบาล",
+  V29: "8. ฝ่ายปฏิคม",
 };
 
 interface SeedSubtask {
@@ -405,6 +408,21 @@ const tasks: SeedTask[] = [
       { title: "รายงานเหตุผิดปกติและปิดสรุปผลความปลอดภัย", weight: 20, isUnitBased: false, targetUnits: 1, unitLabel: "ฉบับ" },
     ],
   },
+  {
+    id: "P2-15",
+    committeeId: "C2",
+    title: "จัดตั้งกองอำนวยการ แท่นพิธี คบเพลิง ธง และบอร์ดรายงานผล",
+    department: "3. ฝ่ายสถานที่",
+    weightInCommittee: 6,
+    dueDate: new Date("2027-03-26"),
+    subtasks: [
+      { title: "จัดกองอำนวยการ เต็นท์รับแขก แท่นพิธี โต๊ะประชาสัมพันธ์ และโต๊ะถ้วยรางวัล", weight: 25, isUnitBased: false, targetUnits: 1, unitLabel: "ชุด" },
+      { title: "จัดตั้งเต็นท์ที่พักนักกีฬาแต่ละโรงเรียนและทำสนามกีฬาทุกประเภท", weight: 25, isUnitBased: true, targetUnits: 10, unitLabel: "สนาม" },
+      { title: "จัดที่ตั้งธงชาติ ธงกีฬา ธงประจำโรงเรียน และป้ายงานกีฬา", weight: 20, isUnitBased: false, targetUnits: 1, unitLabel: "ชุด" },
+      { title: "จัดเตรียมกระถางคบเพลิง ที่จุดคบเพลิง และบอร์ดแสดงผลการแข่งขันทุกประเภท", weight: 20, isUnitBased: false, targetUnits: 1, unitLabel: "ชุด" },
+      { title: "จัดเก็บอุปกรณ์และสถานที่ให้เรียบร้อยหลังเสร็จสิ้นการแข่งขัน", weight: 10, isUnitBased: false, targetUnits: 1, unitLabel: "รอบ" },
+    ],
+  },
 
   // ============================================================
   // คณะที่ 3: คณะพิธีการ สวัสดิการ และประชาสัมพันธ์ (12 ภารกิจ = 100%)
@@ -567,6 +585,20 @@ const tasks: SeedTask[] = [
       { title: "สรุปยอดอาหารและน้ำดื่มที่ใช้จริง", weight: 10, isUnitBased: false, targetUnits: 1, unitLabel: "ฉบับ" },
     ],
   },
+  {
+    id: "P2-16",
+    committeeId: "C3",
+    title: "จัดทำแบบรายงานผล รับรายชื่อ และออกเกียรติบัตรนักกีฬา",
+    department: "6. ฝ่ายจัดทำเกียรติบัตรและของรางวัล / 11. ฝ่ายทะเบียนและสถิติ",
+    weightInCommittee: 8,
+    dueDate: new Date("2027-04-02"),
+    subtasks: [
+      { title: "จัดทำแบบรายงานผลการแข่งขันแต่ละประเภทและเอกสารที่ฝ่ายต่างๆ ขอความร่วมมือ", weight: 20, isUnitBased: false, targetUnits: 1, unitLabel: "ชุด" },
+      { title: "รับรายชื่อนักกีฬาทุกประเภทและรวบรวมผลการแข่งขันครบ 10 ชนิดกีฬา", weight: 30, isUnitBased: true, targetUnits: 10, unitLabel: "ชนิดกีฬา" },
+      { title: "จัดทำเกียรติบัตรและเตรียมถ้วย/เหรียญรางวัลให้พร้อมตามสูจิบัตร", weight: 35, isUnitBased: false, targetUnits: 1, unitLabel: "ชุด" },
+      { title: "ประสานฝ่ายพิธีการในการลำดับพิธีและเชิญรางวัลมอบแก่นักกีฬา", weight: 15, isUnitBased: false, targetUnits: 1, unitLabel: "งาน" },
+    ],
+  },
 
   // ============================================================
   // คณะที่ 4: คณะเอกสารและติดตามงาน (9 ภารกิจ = 100%)
@@ -673,6 +705,19 @@ const tasks: SeedTask[] = [
     ],
   },
   {
+    id: "P1-21",
+    committeeId: "C4",
+    title: "จัดทำสูจิบัตร คำกล่าวเปิด-ปิด และประวัตินักกีฬา",
+    department: "5. ฝ่ายจัดทำสูจิบัตรการแข่งขัน",
+    weightInCommittee: 10,
+    dueDate: new Date("2027-03-15"),
+    subtasks: [
+      { title: "จัดเตรียมและดำเนินการจัดทำสูจิบัตรการแข่งขันครบ 10 ประเภทกีฬา", weight: 40, isUnitBased: true, targetUnits: 10, unitLabel: "ชนิดกีฬา" },
+      { title: "จัดเตรียมคำกล่าวรายงานและคำกล่าวเปิด–ปิดการแข่งขัน", weight: 30, isUnitBased: false, targetUnits: 1, unitLabel: "ชุด" },
+      { title: "จัดเตรียมประวัตินักกีฬาอาวุโส และนักกีฬาวิ่งคบเพลิง", weight: 30, isUnitBased: false, targetUnits: 1, unitLabel: "ชุด" },
+    ],
+  },
+  {
     id: "P3-04",
     committeeId: "C4",
     title: "ประชุม After Action Review (AAR)",
@@ -751,6 +796,9 @@ const people: SeedPerson[] = [
   { id: "V24", fullName: "อีซาละ", position: "คณะกรรมการหมู่บ้าน/เยาวชน (ที่พัก)" },
   { id: "V25", fullName: "ธนภัทร อายิ", position: "คณะกรรมการหมู่บ้าน/เยาวชน (ที่พัก)" },
   { id: "V26", fullName: "นพพล ทับดิษฐ", position: "คณะกรรมการหมู่บ้าน/เยาวชน (ที่พัก)" },
+  { id: "V27", fullName: "ชุมชน โรงเรียนจีน หล่งฝง", position: "เครือข่ายชุมชน/โรงเรียนจีน หล่งฝง (ฝ่ายประชาสัมพันธ์)" },
+  { id: "V28", fullName: "อาซามะ", position: "กรรมการและเลขานุการ (ฝ่ายปฐมพยาบาล)" },
+  { id: "V29", fullName: "ฝ่ายอาหารของหมู่บ้าน (ชุมชน)", position: "ทีมอาหารและปฏิคมของหมู่บ้าน (ฝ่ายปฏิคม)" },
 ];
 
 interface DeptRoster {
@@ -773,6 +821,29 @@ const DEPARTMENT_ROSTERS: Record<number, DeptRoster> = {
     heads: [{ personId: "T01", roleTitle: "ประธานกรรมการดำเนินงาน" }],
     teachers: [
       { personId: "T02", roleTitle: "รองประธานกรรมการ" },
+      { personId: "T06", roleTitle: "กรรมการ" },
+      { personId: "T07", roleTitle: "กรรมการ" },
+      { personId: "T03", roleTitle: "กรรมการ" },
+      { personId: "T08", roleTitle: "กรรมการ" },
+      { personId: "T09", roleTitle: "กรรมการ" },
+      { personId: "T10", roleTitle: "กรรมการ" },
+      { personId: "T11", roleTitle: "กรรมการ" },
+      { personId: "T12", roleTitle: "กรรมการ" },
+      { personId: "T13", roleTitle: "กรรมการ" },
+      { personId: "T14", roleTitle: "กรรมการ" },
+      { personId: "T15", roleTitle: "กรรมการ" },
+      { personId: "T16", roleTitle: "กรรมการ" },
+      { personId: "T17", roleTitle: "กรรมการ" },
+      { personId: "T18", roleTitle: "กรรมการ" },
+      { personId: "T19", roleTitle: "กรรมการ" },
+      { personId: "T20", roleTitle: "กรรมการ" },
+      { personId: "T21", roleTitle: "กรรมการ" },
+      { personId: "T22", roleTitle: "กรรมการ" },
+      { personId: "T23", roleTitle: "กรรมการ" },
+      { personId: "T24", roleTitle: "กรรมการ" },
+      { personId: "T25", roleTitle: "กรรมการ" },
+      { personId: "T26", roleTitle: "กรรมการ" },
+      { personId: "T27", roleTitle: "กรรมการ" },
       { personId: "T05", roleTitle: "กรรมการและเลขานุการ" },
       { personId: "T04", roleTitle: "กรรมการและผู้ช่วยเลขานุการ" },
       { personId: "T28", roleTitle: "กรรมการและผู้ช่วยเลขานุการ" },
@@ -790,11 +861,12 @@ const DEPARTMENT_ROSTERS: Record<number, DeptRoster> = {
     ],
   },
   4: {
-    heads: [{ personId: "T03", roleTitle: "ประธานกรรมการฝ่ายพิธีการฯ" }],
+    heads: [{ personId: "T03", roleTitle: "ประธานกรรมการฝ่ายประชาสัมพันธ์" }],
     teachers: [
       { personId: "T14", roleTitle: "รองประธานกรรมการ" },
       { personId: "T10", roleTitle: "กรรมการ" },
       { personId: "T24", roleTitle: "กรรมการและเลขานุการ" },
+      { personId: "V27", roleTitle: "เครือข่ายชุมชน โรงเรียนจีน หล่งฝง" },
     ],
   },
   5: {
@@ -802,12 +874,16 @@ const DEPARTMENT_ROSTERS: Record<number, DeptRoster> = {
     teachers: [
       { personId: "T23", roleTitle: "กรรมการ" },
       { personId: "T12", roleTitle: "กรรมการ" },
+      { personId: "V17", roleTitle: "กรรมการ (ชุมชน/เยาวชน)" },
+      { personId: "V18", roleTitle: "กรรมการ (ชุมชน/เยาวชน)" },
       { personId: "T04", roleTitle: "กรรมการและเลขานุการ" },
     ],
   },
   6: {
     heads: [{ personId: "T19", roleTitle: "ประธานกรรมการฝ่ายรางวัลฯ" }],
     teachers: [
+      { personId: "V17", roleTitle: "กรรมการ (ชุมชน/เยาวชน)" },
+      { personId: "V18", roleTitle: "กรรมการ (ชุมชน/เยาวชน)" },
       { personId: "T22", roleTitle: "รองประธานกรรมการ" },
       { personId: "T17", roleTitle: "กรรมการและเลขานุการ" },
     ],
@@ -816,13 +892,15 @@ const DEPARTMENT_ROSTERS: Record<number, DeptRoster> = {
     heads: [{ personId: "T24", roleTitle: "ประธานกรรมการฝ่ายปฐมพยาบาล" }],
     teachers: [
       { personId: "T26", roleTitle: "รองประธานกรรมการ" },
-      { personId: "T29", roleTitle: "เจ้าหน้าที่สาธารณสุข" },
+      { personId: "V28", roleTitle: "กรรมการและเลขานุการ" },
+      { personId: "T29", roleTitle: "เจ้าหน้าที่ รพ.สต.บ้านพญาไพร" },
     ],
   },
   8: {
     heads: [{ personId: "T18", roleTitle: "ประธานกรรมการฝ่ายปฏิคม" }],
     teachers: [
       { personId: "T27", roleTitle: "รองประธานกรรมการ" },
+      { personId: "V29", roleTitle: "ฝ่ายอาหารของหมู่บ้าน (ชุมชน)" },
       { personId: "T16", roleTitle: "กรรมการและเลขานุการ" },
     ],
   },
