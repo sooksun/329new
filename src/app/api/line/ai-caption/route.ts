@@ -9,14 +9,23 @@ export async function POST() {
     if (auth.error) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-    const [mediaLogs, textLogs, allTasks] = await Promise.all([
+    const [mediaLogs, skippedCount, textLogs, allTasks] = await Promise.all([
       prisma.lineMessageLog.findMany({
         where: {
+          isArchived: false,
           fileUrl: { not: null },
+          aiCaptionedAt: null,
           OR: [{ textContent: null }, { textContent: "" }, { matchedTaskId: null }],
         },
         orderBy: { createdAt: "desc" },
         take: 60,
+      }),
+      prisma.lineMessageLog.count({
+        where: {
+          isArchived: false,
+          fileUrl: { not: null },
+          aiCaptionedAt: { not: null },
+        },
       }),
       prisma.lineMessageLog.findMany({
         where: {
@@ -56,7 +65,15 @@ export async function POST() {
             Math.abs(b.createdAt.getTime() - mediaTime)
         );
 
-      if (sameUserTexts.length === 0) continue;
+      const now = new Date();
+      if (sameUserTexts.length === 0) {
+        // บันทึกจุดตรวจสอบไว้ว่าตรวจแล้ว ไม่ต้องส่งเข้า AI ซ้ำในรอบถัดไป
+        await prisma.lineMessageLog.update({
+          where: { id: media.id },
+          data: { aiCaptionedAt: now },
+        });
+        continue;
+      }
 
       const nearbyStrings = sameUserTexts
         .map((t) => t.textContent || "")
@@ -85,11 +102,18 @@ export async function POST() {
           taskTitle,
         }));
 
-      if (!newCaption && !targetTaskId) continue;
+      if (!newCaption && !targetTaskId) {
+        await prisma.lineMessageLog.update({
+          where: { id: media.id },
+          data: { aiCaptionedAt: now },
+        });
+        continue;
+      }
 
       await prisma.lineMessageLog.update({
         where: { id: media.id },
         data: {
+          aiCaptionedAt: now,
           ...(newCaption && !media.textContent ? { textContent: newCaption } : {}),
           ...(targetTaskId && !media.matchedTaskId
             ? {
@@ -132,6 +156,7 @@ export async function POST() {
     return NextResponse.json({
       ok: true,
       scanned: mediaLogs.length,
+      skippedCount,
       captionedCount,
       taskLinkedCount,
     });

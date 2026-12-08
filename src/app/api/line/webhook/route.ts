@@ -279,6 +279,7 @@ export async function POST(req: NextRequest) {
               where: { id: pm.id },
               data: {
                 ...(pm.textContent ? {} : { textContent: autoCaption || text }),
+                aiCaptionedAt: new Date(),
                 ...(targetTaskId && !pm.matchedTaskId
                   ? {
                       matchedTaskId: targetTaskId,
@@ -468,6 +469,7 @@ export async function POST(req: NextRequest) {
             matchedTaskId,
             matchMethod: matchedTaskId ? "context" : "unmatched",
             matchConfidence: matchedTaskId ? 0.85 : 0,
+            ...(autoCaption ? { aiCaptionedAt: new Date() } : {}),
           },
         });
 

@@ -7,7 +7,9 @@ export interface TaskEvaluationResult {
   oldProgress: number;
   newProgress: number;
   updated: boolean;
+  skipped: boolean;
   usedAI: boolean;
+  newItemsCount: number;
   reason: string;
 }
 
@@ -56,12 +58,16 @@ async function syncSubtasksToMinimumProgress(
 }
 
 /**
- * ประเมินความคืบหน้า (%) ของภารกิจจากหลักฐาน (Evidence) และรายงานจาก LINE (LineMessageLog)
- * ใช้ OpenAI วิเคราะห์เทียบกับงานย่อย (Subtasks) พร้อม Fallback อัตโนมัติ และไม่ลด % เดิม
+ * ประเมินความคืบหน้า (%) แบบ Incremental (ประเมินต่อจากเดิมเพื่อประหยัด Token)
+ * - หากเคยประเมินไปแล้ว (`aiEvaluatedAt`) และไม่มีหลักฐาน/ข้อความใหม่เข้ามาเลย -> ข้ามทันที (0 Token)
+ * - หากมีข้อมูลใหม่ -> ส่งให้ OpenAI เฉพาะ "สรุปเดิม + สถานะงานย่อยปัจจุบัน + หลักฐาน/ข้อความใหม่เท่านั้น"
  */
 export async function evaluateTaskProgressWithAI(
-  taskId: string
+  taskId: string,
+  options?: { force?: boolean }
 ): Promise<TaskEvaluationResult | null> {
+  const force = Boolean(options?.force);
+
   const task = await prisma.task.findUnique({
     where: { id: taskId },
     include: {
@@ -83,8 +89,39 @@ export async function evaluateTaskProgressWithAI(
       oldProgress: task.progress,
       newProgress: task.progress,
       updated: false,
+      skipped: true,
       usedAI: false,
+      newItemsCount: 0,
       reason: "ภารกิจอยู่ในสถานะยืนยันแล้วหรือยกเลิก จึงคงค่าเดิม",
+    };
+  }
+
+  const lastEvalTime = !force && task.aiEvaluatedAt ? task.aiEvaluatedAt.getTime() : 0;
+
+  // คัดเฉพาะหลักฐานและรายงาน LINE ที่เพิ่มเข้ามาหลังการประเมินครั้งล่าสุด
+  const deltaEvidences =
+    lastEvalTime > 0
+      ? task.evidences.filter((e) => e.createdAt.getTime() > lastEvalTime)
+      : task.evidences;
+  const deltaLineLogs =
+    lastEvalTime > 0
+      ? task.lineLogs.filter((l) => l.createdAt.getTime() > lastEvalTime)
+      : task.lineLogs;
+
+  const newItemsCount = deltaEvidences.length + deltaLineLogs.length;
+
+  // ถ้าเคยประเมินไปแล้ว และไม่มีข้อมูลใหม่เข้ามาเลย -> ข้ามเพื่อประหยัด Token!
+  if (lastEvalTime > 0 && newItemsCount === 0) {
+    return {
+      taskId: task.id,
+      taskTitle: task.title,
+      oldProgress: task.progress,
+      newProgress: task.progress,
+      updated: false,
+      skipped: true,
+      usedAI: false,
+      newItemsCount: 0,
+      reason: "ไม่มีข้อมูลใหม่ตั้งแต่การประเมินครั้งล่าสุด (ข้ามเพื่อประหยัด Token)",
     };
   }
 
@@ -100,24 +137,26 @@ export async function evaluateTaskProgressWithAI(
       oldProgress: task.progress,
       newProgress: task.progress,
       updated: false,
+      skipped: true,
       usedAI: false,
+      newItemsCount: 0,
       reason: "ยังไม่มีรายงานหรือหลักฐานประกอบ",
     };
   }
 
   const oldProgress = task.progress;
 
-  // รวบรวมสรุปหลักฐานและข้อความสำหรับส่งให้ AI ประเมิน
+  // รวบรวมเฉพาะหลักฐานและข้อความใหม่ (Incremental) สำหรับส่งให้ AI ประเมินต่อจากเดิม
   const evidenceLines: string[] = [];
-  for (const ev of task.evidences.slice(0, 15)) {
+  for (const ev of deltaEvidences.slice(0, 12)) {
     evidenceLines.push(
-      `- [หลักฐาน] ไฟล์: ${ev.fileName} (${ev.fileType}) | คำอธิบาย: ${ev.note || "-"} | โดย: ${ev.uploadedBy}`
+      `- [หลักฐานใหม่] ไฟล์: ${ev.fileName} (${ev.fileType}) | คำอธิบาย: ${ev.note || "-"} | โดย: ${ev.uploadedBy}`
     );
   }
-  for (const log of task.lineLogs.slice(0, 15)) {
+  for (const log of deltaLineLogs.slice(0, 12)) {
     if (log.textContent?.trim()) {
       evidenceLines.push(
-        `- [LINE ${log.messageType}] โดย ${log.senderName}: ${log.textContent.trim().slice(0, 220)}${log.fileName ? ` (ไฟล์: ${log.fileName})` : ""}`
+        `- [LINE ${log.messageType}] โดย ${log.senderName}: ${log.textContent.trim().slice(0, 180)}${log.fileName ? ` (ไฟล์: ${log.fileName})` : ""}`
       );
     } else if (log.fileName) {
       evidenceLines.push(
@@ -136,9 +175,13 @@ export async function evaluateTaskProgressWithAI(
       const subtaskListText = task.subtasks
         .map(
           (s) =>
-            `- id="${s.id}" | งานย่อย: "${s.title}" | น้ำหนัก: ${s.weight}% | เป้าหมาย: ${s.targetUnits} หน่วย | ทำแล้วปัจจุบัน: ${s.completedUnits}`
+            `- id="${s.id}" | "${s.title}" | น้ำหนัก ${s.weight}% | ${s.completedUnits}/${s.targetUnits}`
         )
         .join("\n");
+
+      const previousContext = task.aiLastSummary
+        ? `\nสรุปผลการประเมินครั้งก่อนหน้า: ${task.aiLastSummary} (ความคืบหน้าเดิม ${task.progress}%)`
+        : "";
 
       const res = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
@@ -149,17 +192,17 @@ export async function evaluateTaskProgressWithAI(
         body: JSON.stringify({
           model: process.env.OPENAI_MODEL || "gpt-4o-mini",
           temperature: 0.15,
-          max_tokens: 450,
+          max_tokens: 380,
           response_format: { type: "json_object" },
           messages: [
             {
               role: "system",
               content:
-                "คุณคือผู้เชี่ยวชาญประเมินความคืบหน้าโครงการกีฬา 329 พญาไพรเกมส์ 2027 จากหลักฐานจริงและรายงานในกลุ่ม LINE ให้วิเคราะห์เทียบกับงานย่อย (subtasks) อย่างยุติธรรมตามหลักฐานที่มีจริง ห้ามประเมินเกินจริงแต่ต้องให้คะแนนความคืบหน้าตามสิ่งที่ดำเนินการแล้ว ตอบกลับเป็น JSON เท่านั้นในรูปแบบ: {\"subtaskUpdates\":[{\"id\":\"...\",\"completedUnits\":1}],\"estimatedProgress\":25,\"reason\":\"สรุปเหตุผลภาษาไทยสั้นๆ 1 ประโยค\"}",
+                "คุณคือผู้เชี่ยวชาญประเมินความคืบหน้าโครงการกีฬา 329 พญาไพรเกมส์ 2027 แบบประเมินต่อยอดจากเดิม (Incremental) ให้พิจารณาความคืบหน้าเดิมประกอบกับหลักฐานใหม่ที่เพิ่งเข้ามา ห้ามลดคะแนนเดิม ตอบกลับเป็น JSON เท่านั้น: {\"subtaskUpdates\":[{\"id\":\"...\",\"completedUnits\":1}],\"estimatedProgress\":35,\"reason\":\"สรุปความคืบหน้าล่าสุดภาษาไทยสั้นๆ 1 ประโยค\"}",
             },
             {
               role: "user",
-              content: `ภารกิจ: ${task.id} — ${task.title} (ฝ่าย: ${task.department})\nความคืบหน้าปัจจุบัน: ${task.progress}%\n\nรายการงานย่อย:\n${subtaskListText || "(ไม่มีงานย่อย)"}\n\nหลักฐานและรายงานจาก LINE ที่ได้รับ (${evidenceLines.length} รายการ):\n${evidenceLines.slice(0, 20).join("\n")}\n\nโปรดประเมินว่าแต่ละงานย่อยควรมี completedUnits เท่าไหร่ (0 ถึง targetUnits) และ estimatedProgress รวม (0-100) เป็นเท่าไหร่`,
+              content: `ภารกิจ: ${task.id} — ${task.title} (${task.department})\nความคืบหน้าปัจจุบัน: ${task.progress}%${previousContext}\n\nงานย่อย:\n${subtaskListText || "(ไม่มี)"}\n\nหลักฐาน/รายงานใหม่ที่เข้ามาเพิ่มเติม (${evidenceLines.length} รายการ):\n${evidenceLines.join("\n")}\n\nโปรดประเมินต่อยอดจากเดิมว่างานย่อยใดควรเพิ่ม completedUnits และ estimatedProgress รวมใหม่ (0-100) เป็นเท่าไหร่`,
             },
           ],
         }),
@@ -177,9 +220,9 @@ export async function evaluateTaskProgressWithAI(
             reason?: string;
           };
           usedAI = true;
-          aiReason = parsed.reason?.trim() || "AI ประเมินจากหลักฐานและรายงาน LINE";
+          aiReason =
+            parsed.reason?.trim() || "AI ประเมินต่อยอดจากหลักฐานและรายงานใหม่";
 
-          // อัปเดตงานย่อยตามที่ AI แนะนำ (แบบไม่ลดค่าเดิม)
           const subtaskMap = new Map(task.subtasks.map((s) => [s.id, { ...s }]));
           if (Array.isArray(parsed.subtaskUpdates)) {
             for (const upd of parsed.subtaskUpdates) {
@@ -211,7 +254,6 @@ export async function evaluateTaskProgressWithAI(
             Math.max(0, Math.round(Number(parsed.estimatedProgress) || 0))
           );
 
-          // หาก AI ประเมิน % สูงกว่าผลรวมงานย่อยที่ติ๊ก ให้ปรับงานย่อยให้สอดคล้องด้วย
           if (aiEst > calcProgress && updatedSubtasks.length > 0) {
             calcProgress = await syncSubtasksToMinimumProgress(
               updatedSubtasks,
@@ -219,7 +261,11 @@ export async function evaluateTaskProgressWithAI(
             );
           }
 
-          finalProgress = Math.max(oldProgress, calcProgress, aiEst > 0 && updatedSubtasks.length === 0 ? aiEst : 0);
+          finalProgress = Math.max(
+            oldProgress,
+            calcProgress,
+            aiEst > 0 && updatedSubtasks.length === 0 ? aiEst : 0
+          );
         }
       }
     } catch (err) {
@@ -250,20 +296,26 @@ export async function evaluateTaskProgressWithAI(
     }
   }
 
-  finalProgress = Math.round(Math.min(100, Math.max(oldProgress, finalProgress)) * 100) / 100;
+  finalProgress =
+    Math.round(Math.min(100, Math.max(oldProgress, finalProgress)) * 100) / 100;
   const nextStatus = deriveAutoStatus(task.status, finalProgress);
   const changed = finalProgress > oldProgress || nextStatus !== task.status;
 
-  if (changed) {
-    await prisma.task.update({
-      where: { id: task.id },
-      data: {
-        progress: finalProgress,
-        status: nextStatus,
-        lastRecordedAt: new Date(),
-      },
-    });
-  }
+  // บันทึก Checkpoint (`aiEvaluatedAt` + `aiLastSummary`) ทุกครั้งที่ประเมิน เพื่อไม่ให้ส่งข้อมูลเดิมไปคิด Token ซ้ำ
+  await prisma.task.update({
+    where: { id: task.id },
+    data: {
+      aiEvaluatedAt: new Date(),
+      ...(aiReason ? { aiLastSummary: aiReason.slice(0, 400) } : {}),
+      ...(changed
+        ? {
+            progress: finalProgress,
+            status: nextStatus,
+            lastRecordedAt: new Date(),
+          }
+        : {}),
+    },
+  });
 
   return {
     taskId: task.id,
@@ -271,7 +323,9 @@ export async function evaluateTaskProgressWithAI(
     oldProgress,
     newProgress: finalProgress,
     updated: changed,
+    skipped: false,
     usedAI,
-    reason: aiReason || "คงระดับความคืบหน้าเดิม",
+    newItemsCount,
+    reason: aiReason || "บันทึกจุดตรวจสอบแล้ว (คงระดับความคืบหน้าเดิม)",
   };
 }

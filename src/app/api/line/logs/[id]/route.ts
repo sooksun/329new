@@ -97,7 +97,9 @@ export async function PATCH(
         data: { lastRecordedAt: new Date() },
       });
       try {
-        evaluation = await evaluateTaskProgressWithAI(nextTaskId);
+        evaluation = await evaluateTaskProgressWithAI(nextTaskId, {
+          force: true,
+        });
       } catch (evalErr) {
         console.warn("Auto-evaluate after log assign failed:", evalErr);
       }

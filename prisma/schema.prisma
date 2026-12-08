@@ -27,6 +27,8 @@ model Task {
   status            String           @default("NOT_STARTED")
   progress          Float            @default(0)
   lastRecordedAt    DateTime?
+  aiEvaluatedAt     DateTime?
+  aiLastSummary     String?          @db.Text
   subtasks          Subtask[]
   evidences         Evidence[]
   assignments       TaskAssignment[]
@@ -109,6 +111,8 @@ model LineMessageLog {
   matchedTask      Task?    @relation(fields: [matchedTaskId], references: [id], onDelete: SetNull)
   matchMethod      String    @default("unmatched") // code | gemini | keyword | context | manual | unmatched
   matchConfidence  Float     @default(0)
+  aiCaptionedAt    DateTime?
+  aiGroupedAt      DateTime?
   isArchived       Boolean   @default(false)
   archivedAt       DateTime?
   createdAt        DateTime  @default(now())

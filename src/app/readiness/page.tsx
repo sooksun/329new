@@ -295,8 +295,14 @@ export default function ReadinessPage() {
         setCaptionNotice(`❌ ${json.error || "ประมวลผลไม่สำเร็จ"}`);
         return;
       }
+      const skippedInfo =
+        json.skippedCount > 0
+          ? ` (ข้าม ${json.skippedCount} รายการเดิมที่เคยประมวลผลแล้วเพื่อประหยัด Token)`
+          : "";
       setCaptionNotice(
-        `✨ AI จับคู่คำบรรยายสำเร็จ ${json.captionedCount} รายการ และผูกเข้าภารกิจเพิ่ม ${json.taskLinkedCount} รายการ (จากทั้งหมด ${json.scanned} สื่อที่ตรวจสอบ)`
+        json.scanned === 0
+          ? `✨ ไม่มีรูป/ไฟล์ใหม่ที่รอจับคู่คำบรรยาย${skippedInfo}`
+          : `✨ AI จับคู่คำบรรยายใหม่ ${json.captionedCount} รายการ และผูกภารกิจเพิ่ม ${json.taskLinkedCount} รายการ (ตรวจเฉพาะของใหม่ ${json.scanned} รายการ)${skippedInfo}`
       );
       await fetchData();
     } finally {
@@ -315,8 +321,19 @@ export default function ReadinessPage() {
         return;
       }
       const modeText = json.usedAI ? "OpenAI" : "ระบบคำนวณอัตโนมัติ";
+      const skippedParts: string[] = [];
+      if (json.skippedTasksCount > 0) {
+        skippedParts.push(`ข้าม ${json.skippedTasksCount} งานเดิมที่ไม่มีข้อมูลใหม่`);
+      }
+      if (json.skippedLogsCount > 0) {
+        skippedParts.push(`ข้าม ${json.skippedLogsCount} ข้อความเดิม`);
+      }
+      const saveTokenNote =
+        skippedParts.length > 0
+          ? ` • ประหยัด Token (${skippedParts.join(", ")})`
+          : "";
       setCaptionNotice(
-        `📊 ${modeText} จัดกลุ่มข้อมูลใหม่ ${json.groupedLogsCount} รายการ • ประเมิน ${json.evaluatedTasksCount} ภารกิจ • อัปเดตความคืบหน้า ${json.updatedTasksCount} ภารกิจ → ความพร้อมรวมทั้งโครงการอยู่ที่ ${json.overallProgress}%`
+        `📊 ${modeText} จัดกลุ่มใหม่ ${json.groupedLogsCount} รายการ • ประเมินต่อยอด ${json.evaluatedTasksCount} ภารกิจ • อัปเดต % เพิ่ม ${json.updatedTasksCount} ภารกิจ → ความพร้อมรวม ${json.overallProgress}%${saveTokenNote}`
       );
       await fetchData();
     } finally {

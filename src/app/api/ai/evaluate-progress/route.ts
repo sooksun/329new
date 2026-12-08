@@ -22,36 +22,62 @@ export async function POST() {
       select: { id: true, title: true, department: true },
     });
 
-    // ขั้นที่ 1: จัดกลุ่มข้อความ/ไฟล์จาก LINE ที่ยังไม่ผูกภารกิจ (matchedTaskId == null)
-    const unmatchedLogs = await prisma.lineMessageLog.findMany({
-      where: {
-        isArchived: false,
-        matchedTaskId: null,
-      },
-      orderBy: { createdAt: "desc" },
-      take: 80,
-    });
+    // ขั้นที่ 1: จัดกลุ่มเฉพาะข้อความ/ไฟล์จาก LINE ที่ "ยังไม่เคยผ่านการตรวจจัดกลุ่มโดย AI" (aiGroupedAt == null)
+    const [unmatchedLogs, skippedLogsCount] = await Promise.all([
+      prisma.lineMessageLog.findMany({
+        where: {
+          isArchived: false,
+          matchedTaskId: null,
+          aiGroupedAt: null,
+        },
+        orderBy: { createdAt: "desc" },
+        take: 60,
+      }),
+      prisma.lineMessageLog.count({
+        where: {
+          isArchived: false,
+          matchedTaskId: null,
+          aiGroupedAt: { not: null },
+        },
+      }),
+    ]);
 
     let groupedLogsCount = 0;
+    const newlyTouchedTaskIds = new Set<string>();
 
     for (const log of unmatchedLogs) {
       const textToClassify = [log.textContent, log.fileName, log.senderDepartment]
         .filter(Boolean)
         .join(" ")
         .trim();
-      if (textToClassify.length < 2) continue;
+
+      const now = new Date();
+      if (textToClassify.length < 2) {
+        await prisma.lineMessageLog.update({
+          where: { id: log.id },
+          data: { aiGroupedAt: now },
+        });
+        continue;
+      }
 
       const classified = await classifyMessageToTask(textToClassify, allTasks);
-      if (!classified.taskId) continue;
 
       await prisma.lineMessageLog.update({
         where: { id: log.id },
         data: {
-          matchedTaskId: classified.taskId,
-          matchMethod: classified.method,
-          matchConfidence: classified.confidence,
+          aiGroupedAt: now,
+          ...(classified.taskId
+            ? {
+                matchedTaskId: classified.taskId,
+                matchMethod: classified.method,
+                matchConfidence: classified.confidence,
+              }
+            : {}),
         },
       });
+
+      if (!classified.taskId) continue;
+      newlyTouchedTaskIds.add(classified.taskId);
 
       if (log.fileUrl) {
         const existingEv = await prisma.evidence.findFirst({
@@ -76,7 +102,7 @@ export async function POST() {
       groupedLogsCount++;
     }
 
-    // ขั้นที่ 2: ค้นหาทุกภารกิจที่มีหลักฐานหรือรายงานจาก LINE แล้วให้ AI ประเมิน % ความคืบหน้า
+    // ขั้นที่ 2: ค้นหาทุกภารกิจที่มีหลักฐานหรือรายงาน แล้วประเมินแบบ Incremental (ข้ามงานที่ไม่มีข้อมูลใหม่)
     const activeTasks = await prisma.task.findMany({
       where: {
         status: { notIn: ["CANCELLED", "VERIFIED"] },
@@ -94,7 +120,11 @@ export async function POST() {
     for (let i = 0; i < activeTasks.length; i += CONCURRENCY) {
       const chunk = activeTasks.slice(i, i + CONCURRENCY);
       const settled = await Promise.all(
-        chunk.map((t) => evaluateTaskProgressWithAI(t.id))
+        chunk.map((t) =>
+          evaluateTaskProgressWithAI(t.id, {
+            force: newlyTouchedTaskIds.has(t.id),
+          })
+        )
       );
       for (const r of settled) {
         if (r) results.push(r);
@@ -123,12 +153,16 @@ export async function POST() {
     }));
 
     const overallProgress = calculateProjectProgress(enrichedCommittees);
+    const evaluatedResults = results.filter((r) => !r.skipped);
+    const skippedTasksCount = results.filter((r) => r.skipped).length;
     const updatedResults = results.filter((r) => r.updated);
 
     return NextResponse.json({
       ok: true,
       groupedLogsCount,
-      evaluatedTasksCount: results.length,
+      skippedLogsCount,
+      evaluatedTasksCount: evaluatedResults.length,
+      skippedTasksCount,
       updatedTasksCount: updatedResults.length,
       usedAI: Boolean(process.env.OPENAI_API_KEY),
       overallProgress,
