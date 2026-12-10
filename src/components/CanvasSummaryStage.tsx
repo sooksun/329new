@@ -19,7 +19,10 @@ interface CanvasSummaryStageProps {
   slide: CanvasSlideData;
   slideIndex: number;
   totalInGroup: number;
+  globalIndex?: number;
+  totalGlobalSlides?: number;
   animate2D: boolean;
+  fullscreen?: boolean;
   onToggleAnimate2D: () => void;
 }
 
@@ -556,7 +559,10 @@ export default function CanvasSummaryStage({
   slide,
   slideIndex,
   totalInGroup,
+  globalIndex,
+  totalGlobalSlides,
   animate2D,
+  fullscreen = false,
   onToggleAnimate2D,
 }: CanvasSummaryStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -697,11 +703,11 @@ export default function CanvasSummaryStage({
       ctx.fillStyle = "#94a3b8";
       ctx.font = "bold 15px Sarabun, sans-serif";
       ctx.textAlign = "right";
-      ctx.fillText(
-        `แผ่นงานที่ ${slideIndex + 1} / ${totalInGroup}  •  พญาไพรเกมส์ 2027`,
-        CANVAS_W - 44,
-        47
-      );
+      const pageLabel =
+        typeof globalIndex === "number" && typeof totalGlobalSlides === "number"
+          ? `แผ่นที่ ${globalIndex + 1}/${totalGlobalSlides} (กลุ่ม ${slide.groupId}: ${slideIndex + 1}/${totalInGroup}) • พญาไพรเกมส์ 2027`
+          : `แผ่นงานที่ ${slideIndex + 1} / ${totalInGroup}  •  พญาไพรเกมส์ 2027`;
+      ctx.fillText(pageLabel, CANVAS_W - 44, 47);
       ctx.restore();
 
       // 3. Left Column: Title & Subtitle
@@ -1001,7 +1007,7 @@ export default function CanvasSummaryStage({
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [slide, slideIndex, totalInGroup, animate2D, photoIdx, effectiveVisualMode]);
+  }, [slide, slideIndex, totalInGroup, globalIndex, totalGlobalSlides, animate2D, photoIdx, effectiveVisualMode]);
 
   const handleExportPng = () => {
     const canvas = canvasRef.current;
@@ -1013,9 +1019,15 @@ export default function CanvasSummaryStage({
   };
 
   return (
-    <div className="space-y-3">
+    <div className={fullscreen ? "w-full h-full flex flex-col items-center justify-center gap-2" : "space-y-3"}>
       {/* 16:9 HD Canvas Container */}
-      <div className="relative bg-slate-950 rounded-2xl overflow-hidden shadow-xl border border-slate-800 aspect-video w-full">
+      <div
+        className={
+          fullscreen
+            ? "relative bg-slate-950 rounded-xl overflow-hidden shadow-2xl border border-slate-800 aspect-video max-h-[calc(100vh-120px)] max-w-[calc((100vh-120px)*16/9)] w-full"
+            : "relative bg-slate-950 rounded-2xl overflow-hidden shadow-xl border border-slate-800 aspect-video w-full"
+        }
+      >
         <canvas
           ref={canvasRef}
           width={CANVAS_W}
@@ -1025,7 +1037,13 @@ export default function CanvasSummaryStage({
       </div>
 
       {/* Canvas Toolbar: Visual Mode Switcher (Google Earth Route / Real Photo / 2D) + Export PNG */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 shadow-2xs">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2 shadow-2xs w-full ${
+          fullscreen
+            ? "bg-slate-900/90 border border-slate-800 max-w-6xl"
+            : "bg-white border border-slate-200"
+        }`}
+      >
         <div className="flex items-center gap-2 flex-wrap">
           {slide.routeAnimation && (
             <>
