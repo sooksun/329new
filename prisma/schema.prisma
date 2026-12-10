@@ -85,10 +85,10 @@ model Evidence {
   id         String   @id @default(cuid())
   taskId     String
   task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  fileName   String
-  fileUrl    String
+  fileName   String   @db.VarChar(500)
+  fileUrl    String   @db.Text
   fileType   String
-  note       String?
+  note       String?  @db.Text
   uploadedBy String   @default("ทีมงาน/เยาวชน")
   createdAt  DateTime @default(now())
 }

@@ -73,7 +73,17 @@ export async function PATCH(
     // หากมีไฟล์แนบ (รวมถึงแกลเลอรีหลายไฟล์) และเลือกผูกเข้าภารกิจใหม่ ให้สร้าง Evidence เข้าภารกิจนั้นครบทุกไฟล์
     const allAttachments = parseLineAttachments(existing);
     if (nextTaskId && allAttachments.length > 0) {
+      const safeNote = (
+        existing.textContent ||
+        `จัดหมวดหมู่จาก LINE โดยผู้ดูแล (ผู้ส่ง: ${existing.senderName})`
+      ).slice(0, 2000);
+      const safeUploader = `${existing.senderName || "สมาชิก LINE"} (LINE)`.slice(
+        0,
+        180
+      );
+
       for (const att of allAttachments) {
+        if (!att.fileUrl) continue;
         const alreadyLinked = await prisma.evidence.findFirst({
           where: { taskId: nextTaskId, fileUrl: att.fileUrl },
         });
@@ -81,13 +91,14 @@ export async function PATCH(
           await prisma.evidence.create({
             data: {
               taskId: nextTaskId,
-              fileName: att.fileName || "LINE-file",
+              fileName: (att.fileName || "LINE-file").slice(0, 480),
               fileUrl: att.fileUrl,
-              fileType: att.fileType || "application/octet-stream",
-              note:
-                existing.textContent ||
-                `จัดหมวดหมู่จาก LINE โดยผู้ดูแล (ผู้ส่ง: ${existing.senderName})`,
-              uploadedBy: `${existing.senderName} (LINE)`,
+              fileType: (att.fileType || "application/octet-stream").slice(
+                0,
+                180
+              ),
+              note: safeNote,
+              uploadedBy: safeUploader,
             },
           });
         }
