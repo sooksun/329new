@@ -12,6 +12,7 @@ import {
   Globe,
   LogIn,
   UserCheck,
+  Presentation,
 } from "lucide-react";
 import AuthProfileModal from "@/components/AuthProfileModal";
 import { MapLocationDTO } from "@/lib/map-locations";
@@ -130,6 +131,14 @@ function MapPageContent() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
+
+            <Link
+              href="/ai-summary"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 text-xs sm:text-sm font-semibold hover:bg-indigo-100 transition"
+            >
+              <Presentation className="w-4 h-4" />
+              <span className="hidden sm:inline">สรุป Canvas AI</span>
+            </Link>
 
             <Link
               href="/timeline"

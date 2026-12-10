@@ -26,6 +26,7 @@ import {
   UserCheck,
   Images,
   MapPin,
+  Presentation,
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
@@ -572,6 +573,14 @@ export default function ReadinessPage() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
+            <Link
+              href="/ai-summary"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50 text-indigo-800 text-xs sm:text-sm font-semibold hover:bg-indigo-100 transition"
+              title="สรุปผลการดำเนินงานแบบ Canvas 2D โดย AI"
+            >
+              <Presentation className="w-4 h-4" />
+              <span className="hidden sm:inline">สรุป Canvas AI</span>
+            </Link>
             <Link
               href="/map"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs sm:text-sm font-semibold hover:bg-amber-100 transition"
