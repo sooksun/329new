@@ -317,6 +317,13 @@ export default function TimelinePage() {
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
             <Link
+              href="/map"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs sm:text-sm font-semibold hover:bg-amber-100 transition"
+            >
+              <MapPin className="w-4 h-4" />
+              <span className="hidden sm:inline">แผนที่พิกัด</span>
+            </Link>
+            <Link
               href="/readiness"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs sm:text-sm font-semibold hover:bg-emerald-100 transition"
             >

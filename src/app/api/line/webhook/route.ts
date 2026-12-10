@@ -293,6 +293,7 @@ export async function POST(req: NextRequest) {
                   }
                 : {}),
               aiCaptionedAt: new Date(),
+              lastActivityAt: new Date(),
             },
           });
 
@@ -358,6 +359,7 @@ export async function POST(req: NextRequest) {
             matchedTaskId: classified.taskId,
             matchMethod: classified.method,
             matchConfidence: classified.confidence,
+            lastActivityAt: new Date(),
           },
         });
 
@@ -627,6 +629,7 @@ export async function POST(req: NextRequest) {
               ...(nextText && !activeMediaBurst.aiCaptionedAt
                 ? { aiCaptionedAt: new Date() }
                 : {}),
+              lastActivityAt: new Date(),
             },
           });
 
@@ -678,6 +681,7 @@ export async function POST(req: NextRequest) {
             matchMethod: matchedTaskId ? "context" : "unmatched",
             matchConfidence: matchedTaskId ? 0.85 : 0,
             ...(autoCaption ? { aiCaptionedAt: new Date() } : {}),
+            lastActivityAt: new Date(),
           },
         });
 

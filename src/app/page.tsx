@@ -19,6 +19,7 @@ import {
   Clock,
   Lock,
   ShieldAlert,
+  MapPin,
 } from "lucide-react";
 import DashboardSummary from "@/components/DashboardSummary";
 import KanbanBoard from "@/components/KanbanBoard";
@@ -213,6 +214,15 @@ export default function HomePage() {
                 {!isAdmin && <Lock className="w-3 h-3 text-slate-400" />}
               </button>
             </div>
+
+            <Link
+              href="/map"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs sm:text-sm font-semibold hover:bg-amber-100 transition"
+              title="เปิดแผนที่พิกัดจุดแข่งขัน ที่พัก เวทีกลาง และจุดจอดรถ"
+            >
+              <MapPin className="w-4 h-4" />
+              <span className="hidden lg:inline">แผนที่พิกัด</span>
+            </Link>
 
             <Link
               href="/timeline"

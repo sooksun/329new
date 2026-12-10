@@ -25,6 +25,7 @@ import {
   LogIn,
   UserCheck,
   Images,
+  MapPin,
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
@@ -347,7 +348,7 @@ export default function ReadinessPage() {
 
   const handleConsolidateBurstLogs = async () => {
     const ok = window.confirm(
-      "รวมรายการ LINE ที่ผู้ส่งคนเดียวกันส่งติดกันภายใน 10 นาที ให้เป็น 1 เรคคอร์ดเดียว พร้อมจัดรูปภาพ/เอกสารเป็นแกลเลอรีเดียวกันใช่หรือไม่?"
+      "รวมรายการ LINE ที่ผู้ส่งคนเดียวกันส่งติดกันภายใน 1 นาที (นับจากโพสต์ครั้งสุดท้าย) ให้เป็น 1 เรคคอร์ดเดียว พร้อมจัดรูปภาพ/เอกสารเป็นแกลเลอรีเดียวกันใช่หรือไม่?"
     );
     if (!ok) return;
     setConsolidating(true);
@@ -356,7 +357,7 @@ export default function ReadinessPage() {
       const res = await fetch("/api/line/consolidate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ windowMinutes: 10 }),
+        body: JSON.stringify({ windowMinutes: 1 }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -531,7 +532,7 @@ export default function ReadinessPage() {
                     disabled={consolidating || captioning || evaluating}
                     onClick={handleConsolidateBurstLogs}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs sm:text-sm font-semibold hover:bg-amber-700 disabled:opacity-50 transition shadow-xs"
-                    title="รวมข้อความและรูปภาพ/เอกสารที่ผู้ส่งคนเดียวกันส่งติดกันใน 10 นาที ให้เหลือ 1 เรคคอร์ดเป็นแกลเลอรีเดียว"
+                    title="รวมข้อความและรูปภาพ/เอกสารที่ผู้ส่งคนเดียวกันส่งติดกันภายใน 1 นาที (นับจากโพสต์ครั้งสุดท้าย) ให้เหลือ 1 เรคคอร์ดเป็นแกลเลอรีเดียว"
                   >
                     <Images className={`w-4 h-4 ${consolidating ? "animate-spin" : ""}`} />
                     <span className="hidden md:inline">
@@ -571,6 +572,14 @@ export default function ReadinessPage() {
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
             </button>
+            <Link
+              href="/map"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs sm:text-sm font-semibold hover:bg-amber-100 transition"
+              title="เปิดแผนที่พิกัดจุดแข่งขัน ที่พัก และจุดจอดรถ"
+            >
+              <MapPin className="w-4 h-4" />
+              <span className="hidden sm:inline">แผนที่พิกัด</span>
+            </Link>
             <Link
               href="/timeline"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-xs sm:text-sm font-semibold hover:bg-blue-100 transition"

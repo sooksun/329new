@@ -19,7 +19,7 @@ export interface LineLogAttachmentSource {
   createdAt?: Date | string | null;
 }
 
-const DEFAULT_BURST_WINDOW_MINUTES = 10;
+const DEFAULT_BURST_WINDOW_MINUTES = 1;
 
 export function getLineBurstWindowMs(overrideMinutes?: number): number {
   const envVal = Number(process.env.LINE_BURST_WINDOW_MINUTES);
@@ -199,7 +199,8 @@ export async function isLineMessageDuplicate(
 }
 
 /**
- * ค้นหาเรคคอร์ดล่าสุดของผู้ส่งคนเดียวกันในแชทเดียวกันภายในช่วงเวลาที่กำหนด (ค่าเริ่มต้น 10 นาที)
+ * ค้นหาเรคคอร์ดล่าสุดของผู้ส่งคนเดียวกันในแชทเดียวกันภายในช่วงเวลาที่กำหนด (ค่าเริ่มต้น 1 นาที)
+ * โดยนับช่วงห่างจากเวลาโพสต์ครั้งสุดท้าย (lastActivityAt ?? createdAt)
  * หากพบและไม่ได้ขัดแย้งกับรหัสภารกิจที่ระบุชัดเจน จะถือว่าเป็นงานเดียวกันและรวมลงเรคคอร์ดเดียว
  */
 export async function findActiveBurstLog(params: {
@@ -212,23 +213,31 @@ export async function findActiveBurstLog(params: {
   windowMinutes?: number;
 }) {
   const now = params.now ?? new Date();
-  const windowStart = new Date(
-    now.getTime() - getLineBurstWindowMs(params.windowMinutes)
-  );
+  const windowMs = getLineBurstWindowMs(params.windowMinutes);
+  const windowStart = new Date(now.getTime() - windowMs);
 
   const candidate = await prisma.lineMessageLog.findFirst({
     where: {
       sourceId: params.sourceId,
       isArchived: false,
-      createdAt: { gte: windowStart },
       ...(params.lineUserId
         ? { lineUserId: params.lineUserId }
         : { senderName: params.senderName }),
+      OR: [
+        { lastActivityAt: { gte: windowStart } },
+        { lastActivityAt: null, createdAt: { gte: windowStart } },
+      ],
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ lastActivityAt: "desc" }, { createdAt: "desc" }],
   });
 
   if (!candidate) return null;
+
+  // ตรวจสอบช่วงห่างจากเวลาโพสต์ครั้งสุดท้ายของเรคคอร์ดนี้
+  const lastPostTime = (candidate.lastActivityAt ?? candidate.createdAt).getTime();
+  if (now.getTime() - lastPostTime > windowMs) {
+    return null;
+  }
 
   // หากผู้ส่งระบุรหัสภารกิจใหม่ที่ชัดเจน (เช่น พิมพ์ P2-05) และต่างจากภารกิจเดิมของเรคคอร์ดล่าสุด
   // ให้แยกเป็นเรคคอร์ดใหม่เพราะเป็นคนละงานอย่างชัดเจน
@@ -390,6 +399,7 @@ export async function consolidateExistingLineBurstLogs(options?: {
           matchConfidence: bucket.matchConfidence,
           senderPersonId: bucket.senderPersonId,
           senderDepartment: bucket.senderDepartment,
+          lastActivityAt: new Date(bucket.lastTimestamp),
         },
       }),
       prisma.lineMessageLog.deleteMany({

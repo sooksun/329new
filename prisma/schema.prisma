@@ -34,6 +34,7 @@ model Task {
   assignments       TaskAssignment[]
   lineLogs          LineMessageLog[]
   meetingAgendas    MeetingAgenda[]
+  mapLocations      MapLocation[]
   updatedAt         DateTime         @updatedAt
 }
 
@@ -117,6 +118,7 @@ model LineMessageLog {
   aiGroupedAt      DateTime?
   isArchived       Boolean   @default(false)
   archivedAt       DateTime?
+  lastActivityAt   DateTime?
   createdAt        DateTime  @default(now())
 
   @@index([createdAt])
@@ -156,4 +158,25 @@ model MeetingAgenda {
   linkedTask      Task?   @relation(fields: [linkedTaskId], references: [id], onDelete: SetNull)
 
   @@index([meetingId, agendaNo])
+}
+
+model MapLocation {
+  id              String   @id @default(cuid())
+  name            String
+  category        String   @default("VENUE") // VENUE | ACCOMMODATION | STAGE | PARKING | COMMAND | FOOD | MEDICAL | RESTROOM | OTHER
+  description     String?  @db.Text
+  latitude        Float
+  longitude       Float
+  readinessStatus String   @default("YELLOW") // RED | YELLOW | GREEN
+  capacity        String?
+  contactNote     String?
+  linkedTaskId    String?
+  linkedTask      Task?    @relation(fields: [linkedTaskId], references: [id], onDelete: SetNull)
+  imagesJson      String?  @db.LongText
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([category])
+  @@index([readinessStatus])
+  @@index([linkedTaskId])
 }
