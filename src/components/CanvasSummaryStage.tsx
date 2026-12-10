@@ -1093,53 +1093,44 @@ export default function CanvasSummaryStage({
         mainCtx.drawImage(offscreen, 0, 0);
         mainCtx.restore();
 
-        // พื้นที่ในวงกลมรัศมี MAGNIFIER_RADIUS (~1/8 ของหน้าจอ): ขยายใหญ่คมชัด 2.0x
+        // พื้นที่ในวงกลมรัศมี MAGNIFIER_RADIUS (~1/4 ของหน้าจอ): ขยายใหญ่คมชัด 2.0x
+        // ตรึงกรอบวงกลมให้อยู่ภายในขอบหน้าจอ 100% เสมอ เพื่อไม่ให้ขอบซ้าย/ขวา/บน/ล่างถูกตัดขาด
         const mx = mag.x;
         const my = mag.y;
         const r = MAGNIFIER_RADIUS;
-        const srcSize = (r * 2) / MAGNIFIER_ZOOM;
-        const sx = Math.max(
-          0,
-          Math.min(CANVAS_W - srcSize, mx - srcSize / 2)
-        );
-        const sy = Math.max(
-          0,
-          Math.min(CANVAS_H - srcSize, my - srcSize / 2)
-        );
+        const pad = 12;
+        const lensX = Math.max(r + pad, Math.min(CANVAS_W - r - pad, mx));
+        const lensY = Math.max(r + pad, Math.min(CANVAS_H - r - pad, my));
 
         mainCtx.save();
         mainCtx.beginPath();
-        mainCtx.arc(mx, my, r, 0, Math.PI * 2);
+        mainCtx.arc(lensX, lensY, r, 0, Math.PI * 2);
         mainCtx.clip();
 
         mainCtx.fillStyle = "#0b1220";
-        mainCtx.fillRect(mx - r, my - r, r * 2, r * 2);
-        mainCtx.drawImage(
-          offscreen,
-          sx,
-          sy,
-          srcSize,
-          srcSize,
-          mx - r,
-          my - r,
-          r * 2,
-          r * 2
-        );
+        mainCtx.fillRect(lensX - r, lensY - r, r * 2, r * 2);
+
+        // จัดตำแหน่งให้จุดใต้เมาส์ (mx, my) อยู่กลางเลนส์พอดี ทำให้ซูมดูได้ครบถึงขอบซ้ายสุด ขวาสุด บนสุด และล่างสุด
+        mainCtx.save();
+        mainCtx.translate(lensX, lensY);
+        mainCtx.scale(MAGNIFIER_ZOOM, MAGNIFIER_ZOOM);
+        mainCtx.drawImage(offscreen, -mx, -my);
+        mainCtx.restore();
 
         // เงาสะท้อนขอบกระจกแว่นขยายด้านใน
         const glassGrad = mainCtx.createRadialGradient(
-          mx - r * 0.25,
-          my - r * 0.25,
+          lensX - r * 0.25,
+          lensY - r * 0.25,
           r * 0.1,
-          mx,
-          my,
+          lensX,
+          lensY,
           r
         );
         glassGrad.addColorStop(0, "rgba(255, 255, 255, 0.08)");
         glassGrad.addColorStop(0.82, "rgba(255, 255, 255, 0)");
         glassGrad.addColorStop(1, "rgba(15, 23, 42, 0.35)");
         mainCtx.fillStyle = glassGrad;
-        mainCtx.fillRect(mx - r, my - r, r * 2, r * 2);
+        mainCtx.fillRect(lensX - r, lensY - r, r * 2, r * 2);
         mainCtx.restore();
 
         // ขอบวงกลมเรืองแสงของแว่นขยาย
@@ -1149,12 +1140,12 @@ export default function CanvasSummaryStage({
         mainCtx.strokeStyle = "#38bdf8";
         mainCtx.lineWidth = 4;
         mainCtx.beginPath();
-        mainCtx.arc(mx, my, r, 0, Math.PI * 2);
+        mainCtx.arc(lensX, lensY, r, 0, Math.PI * 2);
         mainCtx.stroke();
         mainCtx.strokeStyle = "rgba(255, 255, 255, 0.85)";
         mainCtx.lineWidth = 1.5;
         mainCtx.beginPath();
-        mainCtx.arc(mx, my, r - 3, 0, Math.PI * 2);
+        mainCtx.arc(lensX, lensY, r - 3, 0, Math.PI * 2);
         mainCtx.stroke();
         mainCtx.restore();
       } else {
