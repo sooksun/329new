@@ -22,6 +22,8 @@ import {
   CheckCircle2,
   Move,
   Link2,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import {
   MAP_CATEGORIES,
@@ -103,6 +105,7 @@ export default function OpenMapBoard({
   const [readinessFilter, setReadinessFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [pickMode, setPickMode] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -330,6 +333,31 @@ export default function OpenMapBoard({
       markersRef.current.set(loc.id, marker);
     }
   }, [filteredLocations, selectedId, isAdmin, onChanged]);
+
+  // Recalculate Leaflet viewport & support Escape when toggling Fullscreen
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      mapRef.current?.invalidateSize();
+    }, 80);
+
+    if (!isFullscreen) return () => clearTimeout(timer);
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !lightboxState && !editorOpen) {
+        setIsFullscreen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKey);
+
+    return () => {
+      clearTimeout(timer);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", handleKey);
+    };
+  }, [isFullscreen, lightboxState, editorOpen]);
 
   // Focus initial deep-linked location (?loc=...)
   useEffect(() => {
@@ -768,47 +796,78 @@ export default function OpenMapBoard({
           </div>
         </div>
 
-        {/* Right Interactive Map Container (8 cols) */}
-        <div className="lg:col-span-8 relative bg-slate-200 rounded-2xl border border-slate-200 shadow-sm overflow-hidden h-[680px]">
-          {/* Map Layer Switcher */}
-          <div className="absolute top-3 right-3 z-[400] flex items-center gap-1 bg-white/95 backdrop-blur rounded-xl p-1 shadow-md border border-slate-200">
+        {/* Right Interactive Map Container (8 cols, or Fullscreen overlay) */}
+        <div
+          className={
+            isFullscreen
+              ? "fixed inset-0 z-[900] bg-slate-200 overflow-hidden h-screen w-screen"
+              : "lg:col-span-8 relative bg-slate-200 rounded-2xl border border-slate-200 shadow-sm overflow-hidden h-[680px]"
+          }
+        >
+          {/* Map Layer Switcher & Fullscreen Button */}
+          <div className="absolute top-3 right-3 z-[400] flex items-center gap-1.5">
+            <div className="flex items-center gap-1 bg-white/95 backdrop-blur rounded-xl p-1 shadow-md border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setMapStyle("hybrid")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                  mapStyle === "hybrid"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+                title="ภาพดาวเทียมความละเอียดสูงพร้อมชื่อถนน/สถานที่ (ซูมได้ถึงระดับ 21)"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                ดาวเทียม HD
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapStyle("satellite")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                  mapStyle === "satellite"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+                title="ภาพดาวเทียม Esri World Imagery"
+              >
+                Esri
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapStyle("osm")}
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                  mapStyle === "osm"
+                    ? "bg-slate-900 text-white"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+                title="แผนที่ถนน OpenStreetMap"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                แผนที่ถนน
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setMapStyle("hybrid")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                mapStyle === "hybrid"
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-              title="ภาพดาวเทียมความละเอียดสูงพร้อมชื่อถนน/สถานที่ (ซูมได้ถึงระดับ 21)"
+              onClick={() => setIsFullscreen((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/95 hover:bg-slate-900 hover:text-white text-slate-800 text-xs font-bold shadow-md border border-slate-200 backdrop-blur transition"
+              title={
+                isFullscreen
+                  ? "ออกจากโหมดเต็มหน้าจอ (Esc)"
+                  : "ขยายแผนที่เต็มหน้าจอ"
+              }
             >
-              <Layers className="w-3.5 h-3.5" />
-              ดาวเทียม HD
-            </button>
-            <button
-              type="button"
-              onClick={() => setMapStyle("satellite")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                mapStyle === "satellite"
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-              title="ภาพดาวเทียม Esri World Imagery"
-            >
-              Esri
-            </button>
-            <button
-              type="button"
-              onClick={() => setMapStyle("osm")}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
-                mapStyle === "osm"
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-              title="แผนที่ถนน OpenStreetMap"
-            >
-              <MapPin className="w-3.5 h-3.5" />
-              แผนที่ถนน
+              {isFullscreen ? (
+                <>
+                  <Minimize2 className="w-4 h-4" />
+                  <span className="hidden sm:inline">ย่อจอ</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-4 h-4" />
+                  <span className="hidden sm:inline">เต็มจอ</span>
+                </>
+              )}
             </button>
           </div>
 
