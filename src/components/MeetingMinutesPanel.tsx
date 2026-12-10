@@ -178,7 +178,7 @@ export default function MeetingMinutesPanel({
     setNotice(null);
   };
 
-  const openExistingMeeting = (m: MeetingRecord) => {
+  const openExistingMeeting = (m: MeetingRecord, preserveNotice = false) => {
     setSelectedId(m.id);
     setMeetingNo(m.meetingNo);
     setTitle(m.title);
@@ -203,7 +203,9 @@ export default function MeetingMinutesPanel({
           }))
         : DEFAULT_AGENDAS.map((a) => ({ ...a }))
     );
-    setNotice(null);
+    if (!preserveNotice) {
+      setNotice(null);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -249,11 +251,11 @@ export default function MeetingMinutesPanel({
         return;
       }
 
-      setNotice("✅ บันทึกรายงานและวาระการประชุมเรียบร้อยแล้ว");
       await loadMeetings();
       if (json.meeting?.id) {
-        openExistingMeeting(json.meeting);
+        openExistingMeeting(json.meeting, true);
       }
+      setNotice("✅ บันทึกรายงานและวาระการประชุมเรียบร้อยแล้ว");
     } finally {
       setSaving(false);
     }
