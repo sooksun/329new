@@ -47,6 +47,27 @@ export async function GET() {
           })
           .catch(() => {});
       }
+    } else {
+      // อัปเดตพิกัดตั้งต้นเก่า (โซน 20.248-20.251, 99.652-99.655) ให้ย้ายมาที่พิกัดจริงโรงเรียนบ้านพญาไพร (20.321562, 99.619011) อัตโนมัติ
+      const seedMap = new Map(DEFAULT_SEED_LOCATIONS.map((s) => [s.id, s]));
+      const legacySeeds = await prisma.mapLocation.findMany({
+        where: {
+          id: { in: DEFAULT_SEED_LOCATIONS.map((s) => s.id) },
+          latitude: { gte: 20.24, lte: 20.26 },
+          longitude: { gte: 99.64, lte: 99.66 },
+        },
+        select: { id: true },
+      });
+      for (const old of legacySeeds) {
+        const target = seedMap.get(old.id);
+        if (!target) continue;
+        await prisma.mapLocation
+          .update({
+            where: { id: old.id },
+            data: { latitude: target.latitude, longitude: target.longitude },
+          })
+          .catch(() => {});
+      }
     }
 
     const [locations, tasks, lineLogs, evidences] = await Promise.all([

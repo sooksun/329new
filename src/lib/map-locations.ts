@@ -42,7 +42,7 @@ export interface MapLocationDTO {
 }
 
 // พิกัดศูนย์กลาง โรงเรียนบ้านพญาไพร ต.เทอดไทย อ.แม่ฟ้าหลวง จ.เชียงราย
-export const PHAYAPHRAI_CENTER: [number, number] = [20.2496, 99.6538];
+export const PHAYAPHRAI_CENTER: [number, number] = [20.321562, 99.619011];
 
 export const MAP_CATEGORIES: Record<
   MapCategoryKey,
@@ -208,8 +208,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "COMMAND",
     description:
       "ศูนย์บัญชาการหลัก จุดลงทะเบียนทีม โต๊ะถ้วยรางวัล บอร์ดรายงานผล และจุดประชาสัมพันธ์ตลอด 7 วัน",
-    latitude: 20.2496,
-    longitude: 99.6538,
+    latitude: 20.321562,
+    longitude: 99.619011,
     readinessStatus: "YELLOW",
     capacity: "รองรับผู้ประสานงาน 4 คณะทำงาน",
     contactNote: "1. ฝ่ายอำนวยการ / 2. ฝ่ายเลขานุการฯ / 3. ฝ่ายสถานที่",
@@ -221,8 +221,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "STAGE",
     description:
       "เวทีหลักพิธีเปิด–ปิด การแสดงวัฒนธรรมจีนยูนนาน จุดกระถางคบเพลิง แท่นพิธี และกิจกรรม Sport Night",
-    latitude: 20.2499,
-    longitude: 99.6542,
+    latitude: 20.32182,
+    longitude: 99.61932,
     readinessStatus: "YELLOW",
     capacity: "รองรับผู้ร่วมพิธีและผู้ชม 3,000+ คน",
     contactNote: "4. ฝ่ายพิธีการฯ / 3. ฝ่ายสถานที่",
@@ -234,8 +234,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "VENUE",
     description:
       "สนามแข่งขันฟุตบอลรุ่นประชาชนและเยาวชน พร้อมเต็นท์กรรมการและพื้นที่ผู้ชมรอบสนาม",
-    latitude: 20.2492,
-    longitude: 99.6545,
+    latitude: 20.32125,
+    longitude: 99.61948,
     readinessStatus: "YELLOW",
     capacity: "สนามฟุตบอลมาตรฐาน 11 คน",
     contactNote: "3. ฝ่ายสถานที่ / กรรมการฟุตบอล",
@@ -247,8 +247,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "VENUE",
     description:
       "สนามแข่งขันบาสเกตบอล วอลเลย์บอล และตะกร้อ พร้อมระบบไฟส่องสว่างและสกอร์บอร์ด",
-    latitude: 20.2501,
-    longitude: 99.6534,
+    latitude: 20.32195,
+    longitude: 99.61868,
     readinessStatus: "YELLOW",
     capacity: "รองรับ 3 ชนิดกีฬาหลัก",
     contactNote: "3. ฝ่ายสถานที่ / 2. ฝ่ายดำเนินงาน",
@@ -260,8 +260,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "ACCOMMODATION",
     description:
       "อาคารที่พักนักกีฬาและบ้านพักชุมชนเจ้าภาพ รองรับนักกีฬาและผู้ติดตามจากหมู่บ้านจีนยูนนาน",
-    latitude: 20.2505,
-    longitude: 99.6529,
+    latitude: 20.32215,
+    longitude: 99.61835,
     readinessStatus: "RED",
     capacity: "เป้าหมายรองรับรวม 4,000 คน",
     contactNote: "3. ฝ่ายสถานที่ (ทีมที่พักหมู่บ้าน)",
@@ -273,8 +273,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "RESTROOM",
     description:
       "จุดก่อสร้างและติดตั้งห้องน้ำสำรองพร้อมถังน้ำสำรองสำหรับนักกีฬาและผู้เข้าร่วมงาน",
-    latitude: 20.2489,
-    longitude: 99.6532,
+    latitude: 20.32105,
+    longitude: 99.61855,
     readinessStatus: "RED",
     capacity: "ห้องน้ำสำรอง 5 จุดหลัก",
     contactNote: "3. ฝ่ายสถานที่",
@@ -286,8 +286,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "FOOD",
     description:
       "โรงครัวกลาง จุดรับคูปองอาหาร แจกอาหารครบ 7 วัน และจุดบริการน้ำดื่มตราพญาไพร",
-    latitude: 20.2494,
-    longitude: 99.6531,
+    latitude: 20.32142,
+    longitude: 99.61845,
     readinessStatus: "YELLOW",
     capacity: "รองรับมื้ออาหารนักกีฬาและกรรมการทุกวัน",
     contactNote: "8. ฝ่ายปฏิคม / ฝ่ายอาหารหมู่บ้าน",
@@ -299,8 +299,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "MEDICAL",
     description:
       "ทีมแพทย์ พยาบาลอาสา ชุดปฐมพยาบาล และจุดจอดรถฉุกเฉินส่งต่อผู้บาดเจ็บ",
-    latitude: 20.2487,
-    longitude: 99.6540,
+    latitude: 20.32092,
+    longitude: 99.61918,
     readinessStatus: "GREEN",
     capacity: "ทีมพยาบาลประจำสนามตลอด 7 วัน",
     contactNote: "7. ฝ่ายปฐมพยาบาล / รพ.สต.บ้านพญาไพร",
@@ -312,8 +312,8 @@ export const DEFAULT_SEED_LOCATIONS: {
     category: "PARKING",
     description:
       "พื้นที่จอดรถยนต์ รถตู้ทีมนักกีฬา และจุดคัดกรองจราจรโดยชุด อปพร. หมู่บ้านพญาไพร",
-    latitude: 20.2483,
-    longitude: 99.6549,
+    latitude: 20.32072,
+    longitude: 99.61975,
     readinessStatus: "YELLOW",
     capacity: "รองรับรถทีมและผู้ชม 200+ คัน",
     contactNote: "10. ฝ่ายรักษาความปลอดภัย (อปพร.)",
