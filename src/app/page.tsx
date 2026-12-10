@@ -17,6 +17,8 @@ import {
   UserCheck,
   FileText,
   Clock,
+  Lock,
+  ShieldAlert,
 } from "lucide-react";
 import DashboardSummary from "@/components/DashboardSummary";
 import KanbanBoard from "@/components/KanbanBoard";
@@ -199,10 +201,16 @@ export default function HomePage() {
                     ? "bg-white text-indigo-700 shadow-xs"
                     : "text-slate-600 hover:text-slate-900"
                 }`}
+                title={
+                  isAdmin
+                    ? "จัดการบัญชีทีมงาน สิทธิ์การใช้งาน และผูกชื่อ LINE"
+                    : "หน้าจัดการระบบ (เฉพาะผู้ดูแลระบบ Admin เท่านั้น)"
+                }
               >
                 <Users className="w-4 h-4" />
                 <span className="hidden sm:inline">ทีมงาน &amp; ผูก LINE</span>
                 <span className="sm:hidden">ทีมงาน</span>
+                {!isAdmin && <Lock className="w-3 h-3 text-slate-400" />}
               </button>
             </div>
 
@@ -301,19 +309,56 @@ export default function HomePage() {
           <LineReportPanel
             allTasks={data.tasks}
             people={data.people ?? []}
+            canEdit={canEdit}
             onOpenTask={(taskId) => setSelectedTaskId(taskId)}
             onProjectUpdated={() => fetchProjectData(true)}
           />
         ) : view === "meetings" ? (
           <MeetingMinutesPanel
             allTasks={data.tasks}
+            canEdit={canEdit}
             onOpenTask={(taskId) => setSelectedTaskId(taskId)}
           />
         ) : view === "team" ? (
-          <TeamManagementPanel
-            isAdmin={isAdmin}
-            onUpdated={() => fetchProjectData(true)}
-          />
+          isAdmin ? (
+            <TeamManagementPanel
+              isAdmin={isAdmin}
+              onUpdated={() => fetchProjectData(true)}
+            />
+          ) : (
+            <div className="max-w-xl mx-auto my-12 bg-white rounded-2xl border border-slate-200 shadow-sm p-8 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+                <ShieldAlert className="w-7 h-7" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-lg font-bold text-slate-900">
+                  ไม่สามารถเข้าหน้าจัดการระบบได้
+                </h2>
+                <p className="text-sm text-slate-600 leading-relaxed">
+                  หน้าจัดการบัญชีผู้ใช้ สิทธิ์การเข้าถึง และการผูกชื่อ LINE
+                  สงวนสิทธิ์เฉพาะ <strong>ผู้ดูแลระบบ (Admin)</strong> เท่านั้น
+                  บุคคลทั่วไปสามารถดูข้อมูลในเมนูอื่น ๆ ได้ทั้งหมดแบบอ่านอย่างเดียว
+                </p>
+              </div>
+              <div className="flex items-center justify-center gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setView("dashboard")}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs sm:text-sm font-semibold hover:bg-slate-50 transition"
+                >
+                  กลับหน้าแดชบอร์ด
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAuthModal(true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 transition shadow-xs"
+                >
+                  <LogIn className="w-4 h-4" />
+                  เข้าสู่ระบบผู้ดูแล
+                </button>
+              </div>
+            </div>
+          )
         ) : (
           <div className="space-y-4">
             {/* Kanban Filter Bar */}

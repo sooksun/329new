@@ -76,6 +76,7 @@ interface DailyReportResponse {
 interface LineReportPanelProps {
   allTasks: TaskItem[];
   people: PersonItem[];
+  canEdit?: boolean;
   onOpenTask: (taskId: string) => void;
   onProjectUpdated: () => Promise<void>;
 }
@@ -92,6 +93,7 @@ const MATCH_BADGES: Record<string, { label: string; cls: string }> = {
 export default function LineReportPanel({
   allTasks,
   people,
+  canEdit = false,
   onOpenTask,
   onProjectUpdated,
 }: LineReportPanelProps) {
@@ -281,7 +283,7 @@ export default function LineReportPanel({
       </div>
 
       {/* Controls: Date Picker + Push Summary + Simulator */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className={`grid grid-cols-1 ${canEdit ? "lg:grid-cols-2" : ""} gap-4`}>
         {/* Daily Summary Controls */}
         <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -311,39 +313,55 @@ export default function LineReportPanel({
                   className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
                 />
               </button>
+              {!canEdit && (
+                <button
+                  type="button"
+                  onClick={handleCopySummary}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shrink-0"
+                >
+                  {copiedSummary ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  คัดลอกสรุป
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={targetId}
-              onChange={(e) => setTargetId(e.target.value)}
-              placeholder="Group ID / User ID ปลายทาง (พิมพ์ 'รหัสกลุ่ม' ใน LINE)"
-              className="flex-1 text-xs rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <button
-              type="button"
-              onClick={handlePushSummary}
-              disabled={pushing}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 shrink-0"
-            >
-              <Send className="w-3.5 h-3.5" />
-              {pushing ? "กำลังส่ง..." : "ส่งสรุปเข้า LINE"}
-            </button>
-            <button
-              type="button"
-              onClick={handleCopySummary}
-              className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shrink-0"
-            >
-              {copiedSummary ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" />
-              )}
-              คัดลอกสรุป
-            </button>
-          </div>
+          {canEdit && (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={targetId}
+                onChange={(e) => setTargetId(e.target.value)}
+                placeholder="Group ID / User ID ปลายทาง (พิมพ์ 'รหัสกลุ่ม' ใน LINE)"
+                className="flex-1 text-xs rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+              <button
+                type="button"
+                onClick={handlePushSummary}
+                disabled={pushing}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 shrink-0"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {pushing ? "กำลังส่ง..." : "ส่งสรุปเข้า LINE"}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopySummary}
+                className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50 shrink-0"
+              >
+                {copiedSummary ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                คัดลอกสรุป
+              </button>
+            </div>
+          )}
 
           {pushStatus && (
             <p className="text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
@@ -352,42 +370,44 @@ export default function LineReportPanel({
           )}
         </div>
 
-        {/* Simulator Box */}
-        <form
-          onSubmit={handleSimulate}
-          className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-2.5"
-        >
-          <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
-            <Sparkles className="w-4 h-4 text-blue-600" />
-            ทดสอบจำลองข้อความจาก LINE (จัดหมวดหมู่เข้าภารกิจอัตโนมัติ)
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input
-              type="text"
-              value={simSender}
-              onChange={(e) => setSimSender(e.target.value)}
-              placeholder="ชื่อผู้รายงาน"
-              className="text-xs rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <input
-              type="text"
-              value={simText}
-              onChange={(e) => setSimText(e.target.value)}
-              placeholder='เช่น "ติดตั้งห้องน้ำจุดที่ 2 เสร็จแล้ว" หรือ "P2-01 ตั้งเต็นท์แล้ว 4 จุด"'
-              className="sm:col-span-2 text-xs rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={simulating || !simText.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
-            >
-              <MessageSquare className="w-3.5 h-3.5" />
-              {simulating ? "กำลังประมวลผล..." : "ส่งข้อความจำลอง"}
-            </button>
-          </div>
-        </form>
+        {/* Simulator Box (เฉพาะผู้มีสิทธิ์แก้ไข) */}
+        {canEdit && (
+          <form
+            onSubmit={handleSimulate}
+            className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs space-y-2.5"
+          >
+            <div className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
+              <Sparkles className="w-4 h-4 text-blue-600" />
+              ทดสอบจำลองข้อความจาก LINE (จัดหมวดหมู่เข้าภารกิจอัตโนมัติ)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                value={simSender}
+                onChange={(e) => setSimSender(e.target.value)}
+                placeholder="ชื่อผู้รายงาน"
+                className="text-xs rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              <input
+                type="text"
+                value={simText}
+                onChange={(e) => setSimText(e.target.value)}
+                placeholder='เช่น "ติดตั้งห้องน้ำจุดที่ 2 เสร็จแล้ว" หรือ "P2-01 ตั้งเต็นท์แล้ว 4 จุด"'
+                className="sm:col-span-2 text-xs rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={simulating || !simText.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-50"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                {simulating ? "กำลังประมวลผล..." : "ส่งข้อความจำลอง"}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* KPI Strip */}
@@ -464,7 +484,9 @@ export default function LineReportPanel({
                       onClick={() => onOpenTask(group.taskId)}
                       className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100"
                     >
-                      เปิดอัปเดตคะแนน ({group.progress}%)
+                      {canEdit
+                        ? `เปิดอัปเดตคะแนน (${group.progress}%)`
+                        : `ดูรายละเอียดงาน (${group.progress}%)`}
                     </button>
                   </div>
 
@@ -563,39 +585,41 @@ export default function LineReportPanel({
                             </div>
                           </div>
 
-                          {/* Re-assign & Bind Sender dropdowns */}
-                          <div className="flex flex-col gap-1.5 shrink-0">
-                            <select
-                              value={item.matchedTaskId || ""}
-                              onChange={(e) =>
-                                handleReassign(item.id, e.target.value)
-                              }
-                              className="text-[11px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600 max-w-[190px]"
-                              title="เปลี่ยนภารกิจของข้อความนี้"
-                            >
-                              <option value="">-- ไม่ผูกภารกิจ --</option>
-                              {allTasks.map((t) => (
-                                <option key={t.id} value={t.id}>
-                                  {t.id}: {t.title}
-                                </option>
-                              ))}
-                            </select>
-                            <select
-                              value={item.senderPersonId || ""}
-                              onChange={(e) =>
-                                handleBindSender(item, e.target.value)
-                              }
-                              className="text-[11px] rounded-lg border border-indigo-200 bg-indigo-50/50 px-2 py-1 text-indigo-700 max-w-[190px]"
-                              title="ผูกผู้ส่ง LINE กับบุคลากร/ฝ่าย (จำอัตโนมัติครั้งถัดไป)"
-                            >
-                              <option value="">-- ระบุผู้ส่ง/ฝ่าย --</option>
-                              {people.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.fullName}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
+                          {/* Re-assign & Bind Sender dropdowns (เฉพาะ Admin/Head) */}
+                          {canEdit && (
+                            <div className="flex flex-col gap-1.5 shrink-0">
+                              <select
+                                value={item.matchedTaskId || ""}
+                                onChange={(e) =>
+                                  handleReassign(item.id, e.target.value)
+                                }
+                                className="text-[11px] rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-slate-600 max-w-[190px]"
+                                title="เปลี่ยนภารกิจของข้อความนี้"
+                              >
+                                <option value="">-- ไม่ผูกภารกิจ --</option>
+                                {allTasks.map((t) => (
+                                  <option key={t.id} value={t.id}>
+                                    {t.id}: {t.title}
+                                  </option>
+                                ))}
+                              </select>
+                              <select
+                                value={item.senderPersonId || ""}
+                                onChange={(e) =>
+                                  handleBindSender(item, e.target.value)
+                                }
+                                className="text-[11px] rounded-lg border border-indigo-200 bg-indigo-50/50 px-2 py-1 text-indigo-700 max-w-[190px]"
+                                title="ผูกผู้ส่ง LINE กับบุคลากร/ฝ่าย (จำอัตโนมัติครั้งถัดไป)"
+                              >
+                                <option value="">-- ระบุผู้ส่ง/ฝ่าย --</option>
+                                {people.map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.fullName}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -629,20 +653,22 @@ export default function LineReportPanel({
                           {item.textContent || item.fileName || "ไฟล์แนบ"}
                         </p>
                       </div>
-                      <select
-                        value=""
-                        onChange={(e) =>
-                          handleReassign(item.id, e.target.value)
-                        }
-                        className="text-xs rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-slate-700 max-w-[240px]"
-                      >
-                        <option value="">+ เลือกภารกิจเพื่อจัดเก็บ...</option>
-                        {allTasks.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.id}: {t.title}
-                          </option>
-                        ))}
-                      </select>
+                      {canEdit && (
+                        <select
+                          value=""
+                          onChange={(e) =>
+                            handleReassign(item.id, e.target.value)
+                          }
+                          className="text-xs rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-slate-700 max-w-[240px]"
+                        >
+                          <option value="">+ เลือกภารกิจเพื่อจัดเก็บ...</option>
+                          {allTasks.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.id}: {t.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   ))}
                 </div>

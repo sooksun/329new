@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireEditorUser } from "@/lib/auth";
 import { classifyMessageToTask, resolveSenderInfo } from "@/lib/line";
 import { detectLinkInfo, extractUrls } from "@/lib/media";
 
@@ -8,6 +9,11 @@ import { detectLinkInfo, extractUrls } from "@/lib/media";
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireEditorUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const body = (await req.json()) as {
       senderName?: string;
       senderDepartment?: string;

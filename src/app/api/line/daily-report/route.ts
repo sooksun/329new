@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { buildDailyLineReport, pushLineMessage } from "@/lib/line";
+import { requireEditorUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   try {
@@ -17,15 +18,17 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    // รองรับการเรียกจาก Cron Job (หากตั้งค่า LINE_CRON_SECRET และส่ง header x-cron-secret มา)
+    // รองรับการเรียกจาก Cron Job (หากตั้งค่า LINE_CRON_SECRET และส่ง header x-cron-secret ตรงกัน)
+    // มิฉะนั้นต้องเข้าสู่ระบบด้วยสิทธิ์ Admin หรือ หัวหน้าฝ่ายงาน เท่านั้น
     const cronHeader = req.headers.get("x-cron-secret");
     const expectedSecret = process.env.LINE_CRON_SECRET;
-    const isSameOriginUi =
-      req.headers.get("sec-fetch-site") === "same-origin" ||
-      req.headers.get("origin")?.includes(req.nextUrl.host);
+    const isValidCron = Boolean(expectedSecret && cronHeader === expectedSecret);
 
-    if (!isSameOriginUi && expectedSecret && cronHeader !== expectedSecret) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    if (!isValidCron) {
+      const auth = await requireEditorUser();
+      if (auth.error) {
+        return NextResponse.json({ error: auth.error }, { status: auth.status });
+      }
     }
 
     const body = (await req.json().catch(() => ({}))) as {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import mammoth from "mammoth";
 import { prisma } from "@/lib/prisma";
+import { requireEditorUser } from "@/lib/auth";
 import { classifyMessageToTask, SimpleTaskRef } from "@/lib/line";
 
 interface GeneratedAgenda {
@@ -271,6 +272,11 @@ async function generateWithHeuristicParser(
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireEditorUser();
+    if (auth.error) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
     const rawTextInput = ((formData.get("rawText") as string | null) || "").trim();

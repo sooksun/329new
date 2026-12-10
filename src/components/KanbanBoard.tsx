@@ -117,7 +117,7 @@ export default function KanbanBoard({
               <div className="p-2.5 space-y-2.5 flex-1">
                 {colTasks.length === 0 && (
                   <div className="h-24 border-2 border-dashed border-slate-200 rounded-lg flex items-center justify-center text-xs text-slate-400">
-                    ลากการ์ดมาวางที่นี่
+                    {canEdit ? "ลากการ์ดมาวางที่นี่" : "ไม่มีภารกิจในสถานะนี้"}
                   </div>
                 )}
 
@@ -143,7 +143,9 @@ export default function KanbanBoard({
                     >
                       <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
                         <div className="flex items-center gap-1.5">
-                          <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 cursor-grab" />
+                          {canEdit && (
+                            <GripVertical className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-500 cursor-grab" />
+                          )}
                           <span
                             className="w-2 h-2 rounded-full"
                             style={{ backgroundColor: accent }}
