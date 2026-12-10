@@ -93,7 +93,9 @@ export default function OpenMapBoard({
   const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
 
-  const [mapStyle, setMapStyle] = useState<"osm" | "satellite">("satellite");
+  const [mapStyle, setMapStyle] = useState<"hybrid" | "satellite" | "osm">(
+    "hybrid"
+  );
   const [selectedId, setSelectedId] = useState<string | null>(
     initialLocationId || null
   );
@@ -192,6 +194,7 @@ export default function OpenMapBoard({
     const map = L.map(mapContainerRef.current, {
       center: PHAYAPHRAI_CENTER,
       zoom: 16,
+      maxZoom: 21,
       zoomControl: true,
     });
 
@@ -205,7 +208,7 @@ export default function OpenMapBoard({
     };
   }, []);
 
-  // Switch Base Tile Layer (OSM vs Satellite)
+  // Switch Base Tile Layer (Google Hybrid HD / Esri Satellite / OSM) with maxNativeZoom so zooming in never shows "Map data not yet available"
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -215,17 +218,26 @@ export default function OpenMapBoard({
     }
 
     const layer =
-      mapStyle === "satellite"
+      mapStyle === "hybrid"
+        ? L.tileLayer("https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", {
+            subdomains: ["mt0", "mt1", "mt2", "mt3"],
+            attribution: "Map data &copy; Google Satellite Hybrid",
+            maxNativeZoom: 20,
+            maxZoom: 21,
+          })
+        : mapStyle === "satellite"
         ? L.tileLayer(
             "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             {
               attribution: "Tiles &copy; Esri &mdash; Open Map พญาไพรเกมส์ 2027",
-              maxZoom: 19,
+              maxNativeZoom: 17,
+              maxZoom: 21,
             }
           )
         : L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
             attribution: "&copy; OpenStreetMap contributors",
-            maxZoom: 19,
+            maxNativeZoom: 18,
+            maxZoom: 21,
           });
 
     layer.addTo(map);
@@ -762,15 +774,28 @@ export default function OpenMapBoard({
           <div className="absolute top-3 right-3 z-[400] flex items-center gap-1 bg-white/95 backdrop-blur rounded-xl p-1 shadow-md border border-slate-200">
             <button
               type="button"
+              onClick={() => setMapStyle("hybrid")}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
+                mapStyle === "hybrid"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+              title="ภาพดาวเทียมความละเอียดสูงพร้อมชื่อถนน/สถานที่ (ซูมได้ถึงระดับ 21)"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              ดาวเทียม HD
+            </button>
+            <button
+              type="button"
               onClick={() => setMapStyle("satellite")}
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
                 mapStyle === "satellite"
                   ? "bg-slate-900 text-white"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
+              title="ภาพดาวเทียม Esri World Imagery"
             >
-              <Layers className="w-3.5 h-3.5" />
-              ดาวเทียม
+              Esri
             </button>
             <button
               type="button"
@@ -780,6 +805,7 @@ export default function OpenMapBoard({
                   ? "bg-slate-900 text-white"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
+              title="แผนที่ถนน OpenStreetMap"
             >
               <MapPin className="w-3.5 h-3.5" />
               แผนที่ถนน
