@@ -804,16 +804,25 @@ export default function OpenMapBoard({
               : "lg:col-span-8 relative bg-slate-200 rounded-2xl border border-slate-200 shadow-sm overflow-hidden h-[680px]"
           }
         >
+          {/* Leaflet Map Div (วางก่อน overlay เพื่อให้ปุ่มควบคุมอยู่ด้านบนสุดเสมอ) */}
+          <div
+            ref={mapContainerRef}
+            className={`w-full h-full z-0 ${pickMode ? "cursor-crosshair" : ""}`}
+          />
+
           {/* Map Layer Switcher & Fullscreen Button */}
-          <div className="absolute top-3 right-3 z-[400] flex items-center gap-1.5">
-            <div className="flex items-center gap-1 bg-white/95 backdrop-blur rounded-xl p-1 shadow-md border border-slate-200">
+          <div
+            className="absolute top-3 right-3 flex items-center gap-1.5"
+            style={{ zIndex: 1000 }}
+          >
+            <div className="flex items-center gap-1 bg-white/95 backdrop-blur rounded-xl p-1 shadow-lg border border-slate-200">
               <button
                 type="button"
                 onClick={() => setMapStyle("hybrid")}
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
                   mapStyle === "hybrid"
                     ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    : "text-slate-700 hover:bg-slate-100"
                 }`}
                 title="ภาพดาวเทียมความละเอียดสูงพร้อมชื่อถนน/สถานที่ (ซูมได้ถึงระดับ 21)"
               >
@@ -826,7 +835,7 @@ export default function OpenMapBoard({
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
                   mapStyle === "satellite"
                     ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    : "text-slate-700 hover:bg-slate-100"
                 }`}
                 title="ภาพดาวเทียม Esri World Imagery"
               >
@@ -838,7 +847,7 @@ export default function OpenMapBoard({
                 className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition ${
                   mapStyle === "osm"
                     ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100"
+                    : "text-slate-700 hover:bg-slate-100"
                 }`}
                 title="แผนที่ถนน OpenStreetMap"
               >
@@ -850,7 +859,7 @@ export default function OpenMapBoard({
             <button
               type="button"
               onClick={() => setIsFullscreen((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/95 hover:bg-slate-900 hover:text-white text-slate-800 text-xs font-bold shadow-md border border-slate-200 backdrop-blur transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/95 hover:bg-slate-900 hover:text-white text-slate-900 text-xs font-bold shadow-lg border border-slate-200 backdrop-blur transition"
               title={
                 isFullscreen
                   ? "ออกจากโหมดเต็มหน้าจอ (Esc)"
@@ -860,19 +869,22 @@ export default function OpenMapBoard({
               {isFullscreen ? (
                 <>
                   <Minimize2 className="w-4 h-4" />
-                  <span className="hidden sm:inline">ย่อจอ</span>
+                  <span>ย่อจอ</span>
                 </>
               ) : (
                 <>
                   <Maximize2 className="w-4 h-4" />
-                  <span className="hidden sm:inline">เต็มจอ</span>
+                  <span>เต็มจอ</span>
                 </>
               )}
             </button>
           </div>
 
           {pickMode && (
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-[400] bg-rose-600 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-2">
+            <div
+              className="absolute top-3 left-1/2 -translate-x-1/2 bg-rose-600 text-white text-xs font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-2"
+              style={{ zIndex: 1000 }}
+            >
               <Crosshair className="w-4 h-4" />
               คลิกตำแหน่งที่ต้องการบนแผนที่เพื่อปักหมุดใหม่
               <button
@@ -885,15 +897,12 @@ export default function OpenMapBoard({
             </div>
           )}
 
-          {/* Leaflet Map Div */}
-          <div
-            ref={mapContainerRef}
-            className={`w-full h-full ${pickMode ? "cursor-crosshair" : ""}`}
-          />
-
           {/* Floating Selected Pin Popup + Gallery Overlay on Open Map */}
           {selectedLocation && (
-            <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[430px] z-[450] bg-white/98 backdrop-blur rounded-2xl border border-slate-200 shadow-2xl overflow-hidden max-h-[85%] flex flex-col">
+            <div
+              className="absolute bottom-3 left-3 right-3 sm:right-auto sm:w-[430px] bg-white/98 backdrop-blur rounded-2xl border border-slate-200 shadow-2xl overflow-hidden max-h-[85%] flex flex-col"
+              style={{ zIndex: 1000 }}
+            >
               {/* Popup Header */}
               <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-start justify-between gap-2">
                 <div className="min-w-0 space-y-1">
@@ -1106,7 +1115,7 @@ export default function OpenMapBoard({
 
       {/* Admin Add / Edit Location Modal */}
       {editorOpen && isAdmin && (
-        <div className="fixed inset-0 z-[1000] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
+        <div className="fixed inset-0 z-[1050] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5">
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
             <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
               <h3 className="text-sm sm:text-base font-bold inline-flex items-center gap-2">
