@@ -774,12 +774,12 @@ export default function CanvasSummaryStage({
           ? "#d97706"
           : "#475569";
       ctx.fillStyle = statusBg;
-      drawRoundedRect(ctx, 418, 30, 165, 34, 17);
+      drawRoundedRect(ctx, 418, 30, 200, 34, 17);
       ctx.fill();
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 14px Sarabun, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(slide.statusLabel.slice(0, 18), 418 + 82.5, 47);
+      ctx.fillText(slide.statusLabel.slice(0, 24), 418 + 100, 47);
 
       // Slide Page Number (top right)
       ctx.fillStyle = "#94a3b8";
@@ -1198,7 +1198,7 @@ export default function CanvasSummaryStage({
         />
 
         {magnifierEnabled && !isHoldingLens && (
-          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 bg-sky-600/95 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg border border-sky-300/40 backdrop-blur-xs">
+          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 bg-sky-600/95 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg border border-sky-300/40 backdrop-blur-xs whitespace-nowrap">
             🔍 โหมดแว่นขยายทำงานแล้ว — กดเมาส์ซ้ายค้างไว้แล้วเลื่อนเพื่อขยาย • กด Esc เพื่อยกเลิก
           </div>
         )}
