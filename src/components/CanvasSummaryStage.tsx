@@ -30,8 +30,8 @@ interface CanvasSummaryStageProps {
 
 const CANVAS_W = 1280;
 const CANVAS_H = 720;
-// รัศมีวงกลมครอบคลุมพื้นที่ ~1/8 ของหน้าจอ (π * 192^2 ≈ 115,811 จาก 1280*720 = 921,600)
-const MAGNIFIER_RADIUS = 192;
+// รัศมีวงกลมครอบคลุมพื้นที่ ~1/4 ของหน้าจอ (π * 271^2 ≈ 230,722 จาก 1280*720 = 921,600)
+const MAGNIFIER_RADIUS = 271;
 const MAGNIFIER_ZOOM = 2.0;
 
 function drawRoundedRect(
