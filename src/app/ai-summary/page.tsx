@@ -51,6 +51,7 @@ export default function AiSummaryCanvasPage() {
   const [animate2D, setAnimate2D] = useState(true);
   const [autoPlay, setAutoPlay] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [magnifierActive, setMagnifierActive] = useState(false);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<PersonItem | null>(null);
@@ -192,13 +193,13 @@ export default function AiSummaryCanvasPage() {
       } else if (e.key === "f" || e.key === "F") {
         e.preventDefault();
         toggleFullscreen();
-      } else if (e.key === "Escape" && isFullscreen) {
+      } else if (e.key === "Escape" && isFullscreen && !magnifierActive) {
         setIsFullscreen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goPrev, goNext, toggleFullscreen, isFullscreen]);
+  }, [goPrev, goNext, toggleFullscreen, isFullscreen, magnifierActive]);
 
   // Auto-Play เลื่อนสไลด์ต่อเนื่องทั้ง 5 กลุ่มทุก 8 วินาที
   useEffect(() => {
@@ -499,6 +500,7 @@ export default function AiSummaryCanvasPage() {
                   totalGlobalSlides={flatSlides.length}
                   animate2D={animate2D}
                   onToggleAnimate2D={() => setAnimate2D((v) => !v)}
+                  onMagnifierChange={setMagnifierActive}
                 />
 
                 {/* Slide Navigation Bar (Continuous across all 5 groups) */}
@@ -582,6 +584,7 @@ export default function AiSummaryCanvasPage() {
               animate2D={animate2D}
               fullscreen={true}
               onToggleAnimate2D={() => setAnimate2D((v) => !v)}
+              onMagnifierChange={setMagnifierActive}
             />
           </div>
 

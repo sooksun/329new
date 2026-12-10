@@ -9,6 +9,7 @@ import {
   Pause,
   Globe,
   ExternalLink,
+  Search,
 } from "lucide-react";
 import type {
   CanvasRouteAnimation,
@@ -24,10 +25,14 @@ interface CanvasSummaryStageProps {
   animate2D: boolean;
   fullscreen?: boolean;
   onToggleAnimate2D: () => void;
+  onMagnifierChange?: (active: boolean) => void;
 }
 
 const CANVAS_W = 1280;
 const CANVAS_H = 720;
+// รัศมีวงกลมครอบคลุมพื้นที่ ~1/8 ของหน้าจอ (π * 192^2 ≈ 115,811 จาก 1280*720 = 921,600)
+const MAGNIFIER_RADIUS = 192;
+const MAGNIFIER_ZOOM = 2.0;
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -564,12 +569,79 @@ export default function CanvasSummaryStage({
   animate2D,
   fullscreen = false,
   onToggleAnimate2D,
+  onMagnifierChange,
 }: CanvasSummaryStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const loadedImagesRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const satTileRef = useRef<HTMLImageElement | null>(null);
   const [photoIdx, setPhotoIdx] = useState(0);
   const [visualMode, setVisualMode] = useState<"auto" | "photo" | "earth" | "vector">("auto");
+  const [magnifierEnabled, setMagnifierEnabled] = useState(false);
+  const [isHoldingLens, setIsHoldingLens] = useState(false);
+  const magnifierStateRef = useRef({
+    enabled: false,
+    holding: false,
+    x: CANVAS_W / 2,
+    y: CANVAS_H / 2,
+  });
+
+  useEffect(() => {
+    magnifierStateRef.current.enabled = magnifierEnabled;
+    if (!magnifierEnabled) {
+      magnifierStateRef.current.holding = false;
+      setIsHoldingLens(false);
+    }
+    onMagnifierChange?.(magnifierEnabled);
+  }, [magnifierEnabled, onMagnifierChange]);
+
+  // กดปุ่ม Esc เพื่อยกเลิกโหมดแว่นขยายทันที
+  useEffect(() => {
+    if (!magnifierEnabled) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setMagnifierEnabled(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [magnifierEnabled]);
+
+  const updatePointerToCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = ((e.clientX - rect.left) / rect.width) * CANVAS_W;
+    const y = ((e.clientY - rect.top) / rect.height) * CANVAS_H;
+    magnifierStateRef.current.x = Math.max(0, Math.min(CANVAS_W, x));
+    magnifierStateRef.current.y = Math.max(0, Math.min(CANVAS_H, y));
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!magnifierStateRef.current.enabled || e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updatePointerToCanvasCoords(e);
+    magnifierStateRef.current.holding = true;
+    setIsHoldingLens(true);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!magnifierStateRef.current.enabled) return;
+    updatePointerToCanvasCoords(e);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!magnifierStateRef.current.holding) return;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    magnifierStateRef.current.holding = false;
+    setIsHoldingLens(false);
+  };
 
   // โหลดภาพพื้นหลังดาวเทียมของโรงเรียนบ้านพญาไพร (zoom 17) สำหรับแอนิเมชัน Google Earth Route
   useEffect(() => {
@@ -630,11 +702,21 @@ export default function CanvasSummaryStage({
     return () => clearInterval(timer);
   }, [animate2D, effectiveVisualMode, slide.photos.length, slide.id]);
 
-  // Main 2D Canvas Render Loop (60fps)
+  // Main 2D Canvas Render Loop (60fps) + Circular Spotlight Magnifier
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
+    const mainCtx = canvas.getContext("2d");
+    if (!mainCtx) return;
+
+    if (!offscreenCanvasRef.current) {
+      const off = document.createElement("canvas");
+      off.width = CANVAS_W;
+      off.height = CANVAS_H;
+      offscreenCanvasRef.current = off;
+    }
+    const offscreen = offscreenCanvasRef.current;
+    const ctx = offscreen.getContext("2d");
     if (!ctx) return;
 
     let rafId = 0;
@@ -1000,14 +1082,93 @@ export default function CanvasSummaryStage({
         );
       }
 
-      if (animate2D) {
+      // 8. Composite onto visible Canvas (พร้อมโหมดแว่นขยายวงกลม 1/8 จอ + เบลอพื้นหลังนอกวง)
+      const mag = magnifierStateRef.current;
+      mainCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+
+      if (mag.enabled && mag.holding) {
+        // พื้นที่นอกวงกลม: เบลอและลดความสว่างลงเพื่อให้จุดโฟกัสโดดเด่น
+        mainCtx.save();
+        mainCtx.filter = "blur(7px) brightness(0.6)";
+        mainCtx.drawImage(offscreen, 0, 0);
+        mainCtx.restore();
+
+        // พื้นที่ในวงกลมรัศมี MAGNIFIER_RADIUS (~1/8 ของหน้าจอ): ขยายใหญ่คมชัด 2.0x
+        const mx = mag.x;
+        const my = mag.y;
+        const r = MAGNIFIER_RADIUS;
+        const srcSize = (r * 2) / MAGNIFIER_ZOOM;
+        const sx = Math.max(
+          0,
+          Math.min(CANVAS_W - srcSize, mx - srcSize / 2)
+        );
+        const sy = Math.max(
+          0,
+          Math.min(CANVAS_H - srcSize, my - srcSize / 2)
+        );
+
+        mainCtx.save();
+        mainCtx.beginPath();
+        mainCtx.arc(mx, my, r, 0, Math.PI * 2);
+        mainCtx.clip();
+
+        mainCtx.fillStyle = "#0b1220";
+        mainCtx.fillRect(mx - r, my - r, r * 2, r * 2);
+        mainCtx.drawImage(
+          offscreen,
+          sx,
+          sy,
+          srcSize,
+          srcSize,
+          mx - r,
+          my - r,
+          r * 2,
+          r * 2
+        );
+
+        // เงาสะท้อนขอบกระจกแว่นขยายด้านใน
+        const glassGrad = mainCtx.createRadialGradient(
+          mx - r * 0.25,
+          my - r * 0.25,
+          r * 0.1,
+          mx,
+          my,
+          r
+        );
+        glassGrad.addColorStop(0, "rgba(255, 255, 255, 0.08)");
+        glassGrad.addColorStop(0.82, "rgba(255, 255, 255, 0)");
+        glassGrad.addColorStop(1, "rgba(15, 23, 42, 0.35)");
+        mainCtx.fillStyle = glassGrad;
+        mainCtx.fillRect(mx - r, my - r, r * 2, r * 2);
+        mainCtx.restore();
+
+        // ขอบวงกลมเรืองแสงของแว่นขยาย
+        mainCtx.save();
+        mainCtx.shadowColor = "rgba(56, 189, 248, 0.65)";
+        mainCtx.shadowBlur = 22;
+        mainCtx.strokeStyle = "#38bdf8";
+        mainCtx.lineWidth = 4;
+        mainCtx.beginPath();
+        mainCtx.arc(mx, my, r, 0, Math.PI * 2);
+        mainCtx.stroke();
+        mainCtx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+        mainCtx.lineWidth = 1.5;
+        mainCtx.beginPath();
+        mainCtx.arc(mx, my, r - 3, 0, Math.PI * 2);
+        mainCtx.stroke();
+        mainCtx.restore();
+      } else {
+        mainCtx.drawImage(offscreen, 0, 0);
+      }
+
+      if (animate2D || mag.enabled) {
         rafId = requestAnimationFrame(renderFrame);
       }
     };
 
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
-  }, [slide, slideIndex, totalInGroup, globalIndex, totalGlobalSlides, animate2D, photoIdx, effectiveVisualMode]);
+  }, [slide, slideIndex, totalInGroup, globalIndex, totalGlobalSlides, animate2D, photoIdx, effectiveVisualMode, magnifierEnabled]);
 
   const handleExportPng = () => {
     const canvas = canvasRef.current;
@@ -1032,8 +1193,24 @@ export default function CanvasSummaryStage({
           ref={canvasRef}
           width={CANVAS_W}
           height={CANVAS_H}
-          className="w-full h-full block"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className={`w-full h-full block select-none touch-none ${
+            magnifierEnabled
+              ? isHoldingLens
+                ? "cursor-none"
+                : "cursor-zoom-in"
+              : ""
+          }`}
         />
+
+        {magnifierEnabled && !isHoldingLens && (
+          <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 bg-sky-600/95 text-white text-xs font-bold px-4 py-1.5 rounded-full shadow-lg border border-sky-300/40 backdrop-blur-xs">
+            🔍 โหมดแว่นขยายทำงานแล้ว — กดเมาส์ซ้ายค้างไว้แล้วเลื่อนเพื่อขยาย • กด Esc เพื่อยกเลิก
+          </div>
+        )}
       </div>
 
       {/* Canvas Toolbar: Visual Mode Switcher (Google Earth Route / Real Photo / 2D) + Export PNG */}
@@ -1121,7 +1298,21 @@ export default function CanvasSummaryStage({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setMagnifierEnabled((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+              magnifierEnabled
+                ? "bg-sky-600 text-white border-sky-500 shadow-sm"
+                : "bg-sky-50 text-sky-800 border-sky-200 hover:bg-sky-100"
+            }`}
+            title="เปิดโหมดแว่นขยาย: กดเมาส์ซ้ายค้างไว้แล้วเลื่อนเพื่อโฟกัสขยายวงกลม (กด Esc เพื่อยกเลิก)"
+          >
+            <Search className="w-3.5 h-3.5" />
+            {magnifierEnabled ? "แว่นขยายทำงานอยู่ (Esc ยกเลิก)" : "แว่นขยาย"}
+          </button>
+
           <button
             type="button"
             onClick={onToggleAnimate2D}
