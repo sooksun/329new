@@ -24,10 +24,12 @@ import {
   ArchiveRestore,
   LogIn,
   UserCheck,
+  Images,
 } from "lucide-react";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { STATUS_LABELS, TaskStatus } from "@/lib/scoring";
 import { getMediaKind } from "@/lib/media";
+import { LineAttachmentItem } from "@/lib/line-burst";
 import MediaPreviewCard from "@/components/MediaPreviewCard";
 import AuthProfileModal from "@/components/AuthProfileModal";
 import { PersonItem } from "@/types/project";
@@ -61,6 +63,7 @@ interface ReadinessLog {
   fileName: string | null;
   fileUrl: string | null;
   fileType: string | null;
+  attachments?: LineAttachmentItem[];
   isArchived?: boolean;
   archivedAt?: string | null;
   createdAt: string;
@@ -139,6 +142,7 @@ export default function ReadinessPage() {
   const [showArchived, setShowArchived] = useState(false);
   const [captioning, setCaptioning] = useState(false);
   const [evaluating, setEvaluating] = useState(false);
+  const [consolidating, setConsolidating] = useState(false);
   const [captionNotice, setCaptionNotice] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<PersonItem | null>(null);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -341,6 +345,35 @@ export default function ReadinessPage() {
     }
   };
 
+  const handleConsolidateBurstLogs = async () => {
+    const ok = window.confirm(
+      "รวมรายการ LINE ที่ผู้ส่งคนเดียวกันส่งติดกันภายใน 10 นาที ให้เป็น 1 เรคคอร์ดเดียว พร้อมจัดรูปภาพ/เอกสารเป็นแกลเลอรีเดียวกันใช่หรือไม่?"
+    );
+    if (!ok) return;
+    setConsolidating(true);
+    setCaptionNotice(null);
+    try {
+      const res = await fetch("/api/line/consolidate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ windowMinutes: 10 }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setCaptionNotice(`❌ ${json.error || "รวมรายการไม่สำเร็จ"}`);
+        return;
+      }
+      setCaptionNotice(
+        json.groupsMerged === 0
+          ? `🖼️ ตรวจสอบแล้ว (${json.scanned} รายการ) ไม่พบรายการที่ส่งติดกันภายใน ${json.windowMinutes} นาทีที่ต้องรวมเพิ่ม`
+          : `🖼️ รวมรายการซ้ำจาก LINE สำเร็จ: จัดกลุ่มเป็นแกลเลอรี ${json.groupsMerged} ชุด (ยุบรวม ${json.recordsRemoved} เรคคอร์ด, รวมไฟล์แนบ ${json.totalAttachmentsGrouped} รายการ)`
+      );
+      await fetchData();
+    } finally {
+      setConsolidating(false);
+    }
+  };
+
   useEffect(() => {
     fetchData();
     fetch("/api/auth/me", { cache: "no-store" })
@@ -482,7 +515,7 @@ export default function ReadinessPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={captioning || evaluating}
+                  disabled={captioning || evaluating || consolidating}
                   onClick={handleRunAiCaption}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 transition shadow-xs"
                   title="ให้ AI จับคู่ข้อความของผู้ส่งคนเดียวกันในเวลาใกล้เคียงกันมาสร้างคำบรรยายใต้รูป/ไฟล์"
@@ -492,6 +525,20 @@ export default function ReadinessPage() {
                     {captioning ? "AI กำลังจับคู่..." : "AI จับคู่คำบรรยายรูป"}
                   </span>
                 </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    disabled={consolidating || captioning || evaluating}
+                    onClick={handleConsolidateBurstLogs}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-600 text-white text-xs sm:text-sm font-semibold hover:bg-amber-700 disabled:opacity-50 transition shadow-xs"
+                    title="รวมข้อความและรูปภาพ/เอกสารที่ผู้ส่งคนเดียวกันส่งติดกันใน 10 นาที ให้เหลือ 1 เรคคอร์ดเป็นแกลเลอรีเดียว"
+                  >
+                    <Images className={`w-4 h-4 ${consolidating ? "animate-spin" : ""}`} />
+                    <span className="hidden md:inline">
+                      {consolidating ? "กำลังรวม..." : "รวมเป็นแกลเลอรี"}
+                    </span>
+                  </button>
+                )}
               </>
             )}
             <button
@@ -972,6 +1019,7 @@ export default function ReadinessPage() {
                           }
                           fileUrl={item.fileUrl || "#"}
                           fileType={item.fileType || "application/octet-stream"}
+                          attachments={item.attachments}
                           note={
                             item.textContent ||
                             (item.matchedTask

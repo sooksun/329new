@@ -107,6 +107,8 @@ model LineMessageLog {
   fileName         String?
   fileUrl          String?
   fileType         String?
+  attachmentsJson  String?   @db.LongText
+  mergedMessageIds String?   @db.Text
   matchedTaskId    String?
   matchedTask      Task?    @relation(fields: [matchedTaskId], references: [id], onDelete: SetNull)
   matchMethod      String    @default("unmatched") // code | gemini | keyword | context | manual | unmatched

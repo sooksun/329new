@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import MediaPreviewCard from "@/components/MediaPreviewCard";
 import { getMediaKind } from "@/lib/media";
+import { LineAttachmentItem } from "@/lib/line-burst";
 
 interface TimelineEventItem {
   id: string;
@@ -40,6 +41,7 @@ interface TimelineEventItem {
   fileUrl: string | null;
   fileName: string | null;
   fileType: string | null;
+  attachments?: LineAttachmentItem[];
   meetingLocation?: string | null;
   meetingNumber?: string | null;
   meetingAgendaCount?: number;
@@ -671,6 +673,7 @@ export default function TimelinePage() {
                                         ev.fileType ||
                                         "application/octet-stream"
                                       }
+                                      attachments={ev.attachments}
                                       note={ev.description}
                                       uploadedBy={ev.actorName}
                                       createdAt={ev.timestamp}

@@ -4,6 +4,7 @@ import path from "path";
 import { prisma } from "@/lib/prisma";
 import { requireAdminUser, requireEditorUser } from "@/lib/auth";
 import { evaluateTaskProgressWithAI } from "@/lib/ai-progress";
+import { parseLineAttachments } from "@/lib/line-burst";
 
 export async function PATCH(
   req: NextRequest,
@@ -69,24 +70,27 @@ export async function PATCH(
       data: updateData,
     });
 
-    // หากมีไฟล์แนบและเลือกผูกเข้าภารกิจใหม่ ให้สร้าง Evidence เข้าภารกิจนั้นด้วย
-    if (nextTaskId && existing.fileUrl) {
-      const alreadyLinked = await prisma.evidence.findFirst({
-        where: { taskId: nextTaskId, fileUrl: existing.fileUrl },
-      });
-      if (!alreadyLinked) {
-        await prisma.evidence.create({
-          data: {
-            taskId: nextTaskId,
-            fileName: existing.fileName || "LINE-file",
-            fileUrl: existing.fileUrl,
-            fileType: existing.fileType || "application/octet-stream",
-            note:
-              existing.textContent ||
-              `จัดหมวดหมู่จาก LINE โดยผู้ดูแล (ผู้ส่ง: ${existing.senderName})`,
-            uploadedBy: `${existing.senderName} (LINE)`,
-          },
+    // หากมีไฟล์แนบ (รวมถึงแกลเลอรีหลายไฟล์) และเลือกผูกเข้าภารกิจใหม่ ให้สร้าง Evidence เข้าภารกิจนั้นครบทุกไฟล์
+    const allAttachments = parseLineAttachments(existing);
+    if (nextTaskId && allAttachments.length > 0) {
+      for (const att of allAttachments) {
+        const alreadyLinked = await prisma.evidence.findFirst({
+          where: { taskId: nextTaskId, fileUrl: att.fileUrl },
         });
+        if (!alreadyLinked) {
+          await prisma.evidence.create({
+            data: {
+              taskId: nextTaskId,
+              fileName: att.fileName || "LINE-file",
+              fileUrl: att.fileUrl,
+              fileType: att.fileType || "application/octet-stream",
+              note:
+                existing.textContent ||
+                `จัดหมวดหมู่จาก LINE โดยผู้ดูแล (ผู้ส่ง: ${existing.senderName})`,
+              uploadedBy: `${existing.senderName} (LINE)`,
+            },
+          });
+        }
       }
     }
 
@@ -141,15 +145,22 @@ export async function DELETE(
       );
     }
 
+    const attachmentsToRemove = parseLineAttachments(existing);
     await prisma.lineMessageLog.delete({ where: { id } });
 
-    if (existing.fileUrl) {
+    const urlsToClean = new Set<string>();
+    if (existing.fileUrl) urlsToClean.add(existing.fileUrl);
+    for (const att of attachmentsToRemove) {
+      if (att.fileUrl) urlsToClean.add(att.fileUrl);
+    }
+
+    for (const url of urlsToClean) {
       await prisma.evidence.deleteMany({
-        where: { fileUrl: existing.fileUrl },
+        where: { fileUrl: url },
       });
 
-      if (existing.fileUrl.startsWith("/uploads/")) {
-        const filePath = path.join(process.cwd(), "public", existing.fileUrl);
+      if (url.startsWith("/uploads/")) {
+        const filePath = path.join(process.cwd(), "public", url);
         await unlink(filePath).catch(() => {});
       }
     }

@@ -4,6 +4,7 @@ import {
   calculateCommitteeProgress,
   calculateProjectProgress,
 } from "@/lib/scoring";
+import { parseLineAttachments } from "@/lib/line-burst";
 
 /**
  * ข้อมูลสำหรับหน้าเพจแสดงความพร้อมการเตรียมงานกีฬา 329 จาก LINE (/readiness)
@@ -130,7 +131,10 @@ export async function GET() {
         dueDate: t.dueDate,
         lastRecordedAt: t.lastRecordedAt,
         evidences: t.evidences,
-        lineLogs: t.lineLogs,
+        lineLogs: t.lineLogs.map((l) => ({
+          ...l,
+          attachments: parseLineAttachments(l),
+        })),
         heads: t.assignments
           .filter((a) => a.assignmentType === "COMMITTEE_HEAD")
           .map((a) => a.person.fullName),
@@ -145,9 +149,22 @@ export async function GET() {
         t.lineLogs.length > 0 || t.evidences.length > 0 || t.progress > 0
     );
 
-    const mediaItems = recentLogs.filter((l) => Boolean(l.fileUrl));
-    const photos = recentLogs.filter(
-      (l) => l.fileUrl && l.fileType?.startsWith("image/")
+    const enrichedRecentLogs = recentLogs.map((l) => ({
+      ...l,
+      attachments: parseLineAttachments(l),
+    }));
+
+    const mediaItems = enrichedRecentLogs.filter(
+      (l) => Boolean(l.fileUrl) || l.attachments.length > 0
+    );
+    const photos = enrichedRecentLogs.filter(
+      (l) =>
+        (l.fileUrl && l.fileType?.startsWith("image/")) ||
+        l.attachments.some((a) => a.mediaType === "image")
+    );
+    const totalAttachmentFiles = mediaItems.reduce(
+      (sum, l) => sum + Math.max(1, l.attachments.length),
+      0
     );
 
     const allTaskOptions = committees.flatMap((c) =>
@@ -164,14 +181,15 @@ export async function GET() {
       overallProgress,
       committees: enrichedCommittees,
       stats: {
-        totalLineLogs: recentLogs.length,
-        totalPhotos: mediaItems.length,
+        totalLineLogs: enrichedRecentLogs.length,
+        totalPhotos: totalAttachmentFiles,
+        totalMediaRecords: mediaItems.length,
         activeTasksCount: activeTasks.length,
         totalDepartmentsReporting: departmentBreakdown.length,
       },
       departmentBreakdown,
       activeTasks,
-      recentLogs,
+      recentLogs: enrichedRecentLogs,
       photos,
       mediaItems,
       allTaskOptions,

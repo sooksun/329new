@@ -14,6 +14,17 @@ import {
   verifyLineSignature,
 } from "@/lib/line";
 import { detectLinkInfo, extractUrls } from "@/lib/media";
+import {
+  appendLineAttachment,
+  appendMergedMessageId,
+  findActiveBurstLog,
+  isLineMessageDuplicate,
+  LineAttachmentItem,
+  mergeLineText,
+  normalizeMediaType,
+  parseLineAttachments,
+  serializeLineAttachments,
+} from "@/lib/line-burst";
 
 interface LineEvent {
   type: string;
@@ -90,13 +101,9 @@ export async function POST(req: NextRequest) {
       try {
         if (event.type !== "message" || !event.message) continue;
 
-        // ป้องกันการบันทึกซ้ำหาก LINE ส่ง Webhook redelivery
-        if (event.message.id) {
-          const dup = await prisma.lineMessageLog.findUnique({
-            where: { lineMessageId: event.message.id },
-            select: { id: true },
-          });
-          if (dup) continue;
+        // ป้องกันการบันทึกซ้ำหาก LINE ส่ง Webhook redelivery (ตรวจทั้งเรคคอร์ดหลักและที่ถูกรวมแล้ว)
+        if (event.message.id && (await isLineMessageDuplicate(event.message.id))) {
+          continue;
         }
 
       const sourceType = event.source?.type || "user";
@@ -227,6 +234,111 @@ export async function POST(req: NextRequest) {
           matchedTaskInfo?.department
         );
 
+        // ตรวจสอบว่าผู้ส่งคนเดียวกันเพิ่งส่งข้อความ/รูป/ไฟล์มาในช่วงเวลาใกล้กันหรือไม่ (ถือเป็นงานเดียวกัน -> รวมลง 1 เรคคอร์ด)
+        const activeBurst = await findActiveBurstLog({
+          sourceId,
+          lineUserId: userId,
+          senderName,
+          incomingTaskId: classified.taskId,
+          incomingTaskMethod: classified.method,
+        });
+
+        const linkAttachments: LineAttachmentItem[] = urlsInText.map((u) => {
+          const info = detectLinkInfo(u);
+          return {
+            lineMessageId: msg.id,
+            fileUrl: info.url,
+            fileName: info.label,
+            fileType: info.fileType,
+            mediaType: "link",
+            createdAt: new Date().toISOString(),
+          };
+        });
+
+        if (activeBurst) {
+          const effectiveTaskId =
+            classified.taskId || activeBurst.matchedTaskId || null;
+          const mergedText = mergeLineText(activeBurst.textContent, text);
+          let mergedAttachments = parseLineAttachments(activeBurst);
+          for (const att of linkAttachments) {
+            mergedAttachments = appendLineAttachment(mergedAttachments, att);
+          }
+
+          await prisma.lineMessageLog.update({
+            where: { id: activeBurst.id },
+            data: {
+              textContent: mergedText,
+              messageType:
+                activeBurst.messageType === "text" && primaryLink
+                  ? "file"
+                  : activeBurst.messageType,
+              fileName: activeBurst.fileName || (primaryLink ? primaryLink.label : null),
+              fileUrl: activeBurst.fileUrl || (primaryLink ? primaryLink.url : null),
+              fileType: activeBurst.fileType || (primaryLink ? primaryLink.fileType : null),
+              attachmentsJson: serializeLineAttachments(mergedAttachments),
+              mergedMessageIds: appendMergedMessageId(
+                activeBurst.mergedMessageIds,
+                activeBurst.lineMessageId,
+                msg.id
+              ),
+              senderPersonId:
+                activeBurst.senderPersonId || senderInfo.senderPersonId,
+              senderDepartment:
+                activeBurst.senderDepartment || senderInfo.senderDepartment,
+              ...(effectiveTaskId && !activeBurst.matchedTaskId
+                ? {
+                    matchedTaskId: effectiveTaskId,
+                    matchMethod: classified.method,
+                    matchConfidence: classified.confidence,
+                  }
+                : {}),
+              aiCaptionedAt: new Date(),
+            },
+          });
+
+          // อัปเดตคำบรรยายให้ Evidence เดิมของเรคคอร์ดนี้ (หากมีรูป/ไฟล์อยู่ก่อนแล้ว)
+          if (effectiveTaskId && mergedAttachments.length > 0) {
+            const deptLabel = senderInfo.senderDepartment
+              ? ` - ${senderInfo.senderDepartment}`
+              : "";
+            for (const att of mergedAttachments) {
+              const existingEv = await prisma.evidence.findFirst({
+                where: { taskId: effectiveTaskId, fileUrl: att.fileUrl },
+              });
+              if (existingEv) {
+                await prisma.evidence.update({
+                  where: { id: existingEv.id },
+                  data: { note: (mergedText || text).slice(0, 220) },
+                });
+              } else {
+                await prisma.evidence.create({
+                  data: {
+                    taskId: effectiveTaskId,
+                    fileName: att.fileName,
+                    fileUrl: att.fileUrl,
+                    fileType: att.fileType,
+                    note: (mergedText || text).slice(0, 220),
+                    uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
+                  },
+                });
+              }
+            }
+          }
+
+          if (effectiveTaskId) {
+            await prisma.task.update({
+              where: { id: effectiveTaskId },
+              data: { lastRecordedAt: new Date() },
+            });
+            try {
+              await evaluateTaskProgressWithAI(effectiveTaskId);
+            } catch (evalErr) {
+              console.warn("LINE burst text auto-evaluate failed:", evalErr);
+            }
+          }
+          continue;
+        }
+
         await prisma.lineMessageLog.create({
           data: {
             lineMessageId: msg.id,
@@ -241,6 +353,8 @@ export async function POST(req: NextRequest) {
             fileName: primaryLink ? primaryLink.label : null,
             fileUrl: primaryLink ? primaryLink.url : null,
             fileType: primaryLink ? primaryLink.fileType : null,
+            attachmentsJson: serializeLineAttachments(linkAttachments),
+            mergedMessageIds: msg.id ? JSON.stringify([msg.id]) : null,
             matchedTaskId: classified.taskId,
             matchMethod: classified.method,
             matchConfidence: classified.confidence,
@@ -452,6 +566,96 @@ export async function POST(req: NextRequest) {
           taskTitle: matchedTaskInfo?.title,
         });
 
+        const newAttachment: LineAttachmentItem | null = fileUrl
+          ? {
+              lineMessageId: msg.id,
+              fileUrl,
+              fileName,
+              fileType,
+              mediaType: normalizeMediaType(msg.type, fileType, fileUrl),
+              createdAt: new Date().toISOString(),
+            }
+          : null;
+
+        // ตรวจสอบว่าผู้ส่งคนเดียวกันเพิ่งส่งข้อความ/รูป/ไฟล์มาในช่วงเวลาใกล้กันหรือไม่
+        // หากใช่ -> บันทึกลงเรคคอร์ดเดียวกัน และรวมรูป/เอกสารไว้ในแกลเลอรีเดียวกัน
+        const activeMediaBurst = await findActiveBurstLog({
+          sourceId,
+          lineUserId: userId,
+          senderName,
+        });
+
+        if (activeMediaBurst) {
+          const existingAttachments = parseLineAttachments(activeMediaBurst);
+          const mergedAttachments = newAttachment
+            ? appendLineAttachment(existingAttachments, newAttachment)
+            : existingAttachments;
+
+          const effectiveTaskId =
+            activeMediaBurst.matchedTaskId || matchedTaskId || null;
+          const nextText =
+            activeMediaBurst.textContent || autoCaption || null;
+
+          await prisma.lineMessageLog.update({
+            where: { id: activeMediaBurst.id },
+            data: {
+              messageType:
+                activeMediaBurst.messageType === "text"
+                  ? msg.type
+                  : activeMediaBurst.messageType,
+              textContent: nextText,
+              fileName: activeMediaBurst.fileName || fileName,
+              fileUrl: activeMediaBurst.fileUrl || fileUrl,
+              fileType: activeMediaBurst.fileType || fileType,
+              attachmentsJson: serializeLineAttachments(mergedAttachments),
+              mergedMessageIds: appendMergedMessageId(
+                activeMediaBurst.mergedMessageIds,
+                activeMediaBurst.lineMessageId,
+                msg.id
+              ),
+              senderPersonId:
+                activeMediaBurst.senderPersonId || senderInfo.senderPersonId,
+              senderDepartment:
+                activeMediaBurst.senderDepartment || senderInfo.senderDepartment,
+              ...(effectiveTaskId && !activeMediaBurst.matchedTaskId
+                ? {
+                    matchedTaskId: effectiveTaskId,
+                    matchMethod: "context",
+                    matchConfidence: 0.85,
+                  }
+                : {}),
+              ...(nextText && !activeMediaBurst.aiCaptionedAt
+                ? { aiCaptionedAt: new Date() }
+                : {}),
+            },
+          });
+
+          if (effectiveTaskId && fileUrl) {
+            const deptLabel = senderInfo.senderDepartment
+              ? ` - ${senderInfo.senderDepartment}`
+              : "";
+            await prisma.$transaction([
+              prisma.evidence.create({
+                data: {
+                  taskId: effectiveTaskId,
+                  fileName,
+                  fileUrl,
+                  fileType,
+                  note:
+                    nextText ||
+                    `แนบอัตโนมัติจาก LINE โดย ${senderInfo.resolvedName || senderName}${deptLabel}`,
+                  uploadedBy: `${senderInfo.resolvedName || senderName}${deptLabel} (LINE)`,
+                },
+              }),
+              prisma.task.update({
+                where: { id: effectiveTaskId },
+                data: { lastRecordedAt: new Date() },
+              }),
+            ]);
+          }
+          continue;
+        }
+
         await prisma.lineMessageLog.create({
           data: {
             lineMessageId: msg.id,
@@ -466,6 +670,10 @@ export async function POST(req: NextRequest) {
             fileName,
             fileUrl,
             fileType,
+            attachmentsJson: newAttachment
+              ? serializeLineAttachments([newAttachment])
+              : null,
+            mergedMessageIds: msg.id ? JSON.stringify([msg.id]) : null,
             matchedTaskId,
             matchMethod: matchedTaskId ? "context" : "unmatched",
             matchConfidence: matchedTaskId ? 0.85 : 0,

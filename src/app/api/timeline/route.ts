@@ -4,6 +4,7 @@ import {
   calculateCommitteeProgress,
   calculateProjectProgress,
 } from "@/lib/scoring";
+import { LineAttachmentItem, parseLineAttachments } from "@/lib/line-burst";
 
 export interface TimelineEventItem {
   id: string;
@@ -21,6 +22,7 @@ export interface TimelineEventItem {
   fileUrl: string | null;
   fileName: string | null;
   fileType: string | null;
+  attachments?: LineAttachmentItem[];
   meetingLocation?: string | null;
   meetingNumber?: string | null;
   meetingAgendaCount?: number;
@@ -106,19 +108,25 @@ export async function GET(req: NextRequest) {
     const events: TimelineEventItem[] = [];
     const seenFileUrls = new Set<string>();
 
-    // 1. LINE logs (media + text)
+    // 1. LINE logs (media + text — รวมแกลเลอรีหลายรูป/หลายไฟล์ในเรคคอร์ดเดียว)
     for (const log of lineLogs) {
+      const attachments = parseLineAttachments(log);
       if (log.fileUrl) seenFileUrls.add(log.fileUrl);
+      for (const att of attachments) {
+        if (att.fileUrl) seenFileUrls.add(att.fileUrl);
+      }
       const cId = log.matchedTask?.committeeId || null;
       const comm = cId ? committeeMap.get(cId) : null;
-      const isMedia = Boolean(log.fileUrl);
+      const isMedia = Boolean(log.fileUrl) || attachments.length > 0;
 
       events.push({
         id: `line-${log.id}`,
         eventType: isMedia ? "line_media" : "line_text",
         timestamp: log.createdAt.toISOString(),
         title: isMedia
-          ? log.fileName || "สื่อ/ไฟล์จากกลุ่ม LINE"
+          ? attachments.length > 1
+            ? `${log.fileName || "แกลเลอรีสื่อจาก LINE"} (+${attachments.length - 1} รายการ)`
+            : log.fileName || "สื่อ/ไฟล์จากกลุ่ม LINE"
           : "รายงานข้อความจากกลุ่ม LINE",
         description: log.textContent || null,
         actorName: log.senderPerson?.fullName || log.senderName || "สมาชิก LINE",
@@ -129,9 +137,10 @@ export async function GET(req: NextRequest) {
         taskId: log.matchedTask?.id || null,
         taskTitle: log.matchedTask?.title || null,
         taskProgress: log.matchedTask?.progress ?? null,
-        fileUrl: log.fileUrl || null,
-        fileName: log.fileName || null,
-        fileType: log.fileType || null,
+        fileUrl: log.fileUrl || attachments[0]?.fileUrl || null,
+        fileName: log.fileName || attachments[0]?.fileName || null,
+        fileType: log.fileType || attachments[0]?.fileType || null,
+        attachments,
         matchMethod: log.matchMethod,
       });
     }

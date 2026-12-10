@@ -4,6 +4,7 @@ import {
   calculateCommitteeProgress,
   calculateProjectProgress,
 } from "@/lib/scoring";
+import { parseLineAttachments } from "@/lib/line-burst";
 
 export interface SimpleTaskRef {
   id: string;
@@ -601,6 +602,11 @@ export async function buildDailyLineReport(dateStr?: string) {
   }));
   const overallProgress = calculateProjectProgress(enrichedCommittees);
 
+  const enrichedLogs = logs.map((l) => ({
+    ...l,
+    attachments: parseLineAttachments(l),
+  }));
+
   // จัดกลุ่มตามภารกิจ
   const groupedMap = new Map<
     string,
@@ -612,13 +618,13 @@ export async function buildDailyLineReport(dateStr?: string) {
       textCount: number;
       mediaCount: number;
       reporters: Set<string>;
-      items: typeof logs;
+      items: typeof enrichedLogs;
     }
   >();
 
-  const unmatchedLogs: typeof logs = [];
+  const unmatchedLogs: typeof enrichedLogs = [];
 
-  for (const log of logs) {
+  for (const log of enrichedLogs) {
     if (!log.matchedTask) {
       unmatchedLogs.push(log);
       continue;

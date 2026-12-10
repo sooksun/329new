@@ -19,6 +19,7 @@ import { PersonItem, TaskItem } from "@/types/project";
 import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import MediaPreviewCard from "@/components/MediaPreviewCard";
 import ImageLightbox from "@/components/ImageLightbox";
+import { LineAttachmentItem } from "@/lib/line-burst";
 
 interface LineLogItem {
   id: string;
@@ -34,6 +35,7 @@ interface LineLogItem {
   fileName: string | null;
   fileUrl: string | null;
   fileType: string | null;
+  attachments?: LineAttachmentItem[];
   matchedTaskId: string | null;
   matchMethod: string;
   matchConfidence: number;
@@ -553,6 +555,7 @@ export default function LineReportPanel({
                                     fileName={item.fileName || "ไฟล์/สื่อแนบ"}
                                     fileUrl={item.fileUrl}
                                     fileType={item.fileType || "application/octet-stream"}
+                                    attachments={item.attachments}
                                     defaultExpanded={true}
                                   />
                                 </div>
