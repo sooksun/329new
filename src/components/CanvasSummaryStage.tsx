@@ -10,6 +10,7 @@ import {
   Globe,
   ExternalLink,
   Search,
+  Paperclip,
 } from "lucide-react";
 import type {
   CanvasRouteAnimation,
@@ -26,6 +27,7 @@ interface CanvasSummaryStageProps {
   fullscreen?: boolean;
   onToggleAnimate2D: () => void;
   onMagnifierChange?: (active: boolean) => void;
+  onOpenReferences?: () => void;
 }
 
 const CANVAS_W = 1280;
@@ -570,6 +572,7 @@ export default function CanvasSummaryStage({
   fullscreen = false,
   onToggleAnimate2D,
   onMagnifierChange,
+  onOpenReferences,
 }: CanvasSummaryStageProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const offscreenCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -872,7 +875,9 @@ export default function CanvasSummaryStage({
 
         ctx.fillStyle = "#f8fafc";
         ctx.font = "500 14px Sarabun, sans-serif";
-        const subTitle = wrapThaiText(ctx, `${idx + 1}. ${st.title}`, 540, 1)[0] || "";
+        const refTag = st.referenceCount > 0 ? `  [📎${st.referenceCount}]` : "";
+        const subTitle =
+          wrapThaiText(ctx, `${idx + 1}. ${st.title}${refTag}`, 520, 1)[0] || "";
         ctx.fillText(subTitle, 58, sy + 9);
 
         ctx.textAlign = "right";
@@ -1290,6 +1295,18 @@ export default function CanvasSummaryStage({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {onOpenReferences && (
+            <button
+              type="button"
+              onClick={onOpenReferences}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 transition"
+              title="ดูรูปภาพ เอกสาร และลิงก์อ้างอิงจาก LINE / ไทม์ไลน์ที่เชื่อมโยงกับงานนี้"
+            >
+              <Paperclip className="w-3.5 h-3.5" />
+              อ้างอิงรูป/ไฟล์ ({slide.references?.length || 0})
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setMagnifierEnabled((v) => !v)}

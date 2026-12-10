@@ -42,6 +42,21 @@ export interface CanvasSlidePhoto {
   source: "line" | "evidence";
 }
 
+export interface CanvasReferenceItem {
+  id: string;
+  source: "line" | "evidence";
+  kind: "image" | "video" | "document" | "link" | "text";
+  title: string;
+  caption: string | null;
+  fileUrl: string | null;
+  fileType: string | null;
+  senderName: string;
+  department: string | null;
+  createdAt: string;
+  matchedSubtaskId: string | null;
+  matchedSubtaskTitle: string | null;
+}
+
 export interface CanvasSubtaskSummary {
   id: string;
   title: string;
@@ -50,6 +65,7 @@ export interface CanvasSubtaskSummary {
   targetUnits: number;
   unitLabel: string;
   percent: number;
+  referenceCount: number;
 }
 
 export interface CanvasSlideData {
@@ -72,6 +88,7 @@ export interface CanvasSlideData {
   nextStep: string;
   subtasks: CanvasSubtaskSummary[];
   photos: CanvasSlidePhoto[];
+  references: CanvasReferenceItem[];
   routeAnimation?: CanvasRouteAnimation | null;
   evidenceCount: number;
   lineLogCount: number;
@@ -177,6 +194,84 @@ function parseSavedAiSummary(raw?: string | null): {
     }
   }
   return { aiNarrative: trimmed };
+}
+
+function classifyRefKind(
+  fileType?: string | null,
+  fileUrl?: string | null
+): CanvasReferenceItem["kind"] {
+  if (!fileUrl) return "text";
+  const ft = (fileType || "").toLowerCase();
+  if (ft.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(fileUrl)) {
+    return "image";
+  }
+  if (ft.startsWith("video/") || /\.(mp4|mov|webm)(\?|$)/i.test(fileUrl)) {
+    return "video";
+  }
+  if (ft.startsWith("link/") || /^https?:\/\//i.test(fileUrl)) {
+    return "link";
+  }
+  return "document";
+}
+
+/**
+ * วิเคราะห์และจับคู่ข้อมูลจากไทม์ไลน์ / LINE เข้ากับงานย่อย (Subtask) ที่ตรงประเด็นที่สุด
+ */
+function matchTextToBestSubtask(
+  rawText: string,
+  subtasks: { id: string; title: string }[]
+): { id: string; title: string } | null {
+  if (!subtasks.length) return null;
+  const hay = rawText.toLowerCase().trim();
+  if (!hay) return null;
+
+  const stopWords = new Set([
+    "และ",
+    "ของ",
+    "การ",
+    "จัด",
+    "ทำ",
+    "ให้",
+    "ครบ",
+    "งาน",
+    "ชุด",
+    "จุด",
+    "รอบ",
+    "ครั้ง",
+    "ฉบับ",
+    "ระบบ",
+    "ใน",
+    "ที่",
+    "เพื่อ",
+    "ตาม",
+    "กับ",
+    "จาก",
+  ]);
+
+  let best: { id: string; title: string } | null = null;
+  let bestScore = 0;
+
+  for (const st of subtasks) {
+    const tokens = st.title
+      .toLowerCase()
+      .split(/[\s/(),\-–—:+]+/)
+      .map((w) => w.trim())
+      .filter((w) => w.length >= 3 && !stopWords.has(w));
+
+    let score = 0;
+    for (const tok of tokens) {
+      if (hay.includes(tok)) {
+        score += tok.length >= 6 ? 3 : 2;
+      }
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = st;
+    }
+  }
+
+  return bestScore >= 2 ? best : null;
 }
 
 function haversineMeters(
@@ -372,54 +467,137 @@ export async function GET() {
 
       for (const task of comm.tasks) {
         const photos: CanvasSlidePhoto[] = [];
+        const references: CanvasReferenceItem[] = [];
         const seen = new Set<string>();
+        const seenRefUrls = new Set<string>();
+        const subtaskRefCounts = new Map<string, number>();
 
         for (const log of task.lineLogs) {
           const atts = parseLineAttachments(log);
-          for (const att of atts) {
-            if (att.mediaType !== "image" || !att.fileUrl || seen.has(att.fileUrl)) {
-              continue;
+          const logText = (log.textContent || "").trim();
+
+          if (atts.length > 0) {
+            atts.forEach((att, idx) => {
+              if (!att.fileUrl || seenRefUrls.has(att.fileUrl)) return;
+              seenRefUrls.add(att.fileUrl);
+
+              const matchedSub = matchTextToBestSubtask(
+                `${logText} ${att.fileName || ""}`,
+                task.subtasks
+              );
+              if (matchedSub) {
+                subtaskRefCounts.set(
+                  matchedSub.id,
+                  (subtaskRefCounts.get(matchedSub.id) || 0) + 1
+                );
+              }
+
+              references.push({
+                id: `line-${log.id}-${idx}`,
+                source: "line",
+                kind: classifyRefKind(att.fileType, att.fileUrl),
+                title: att.fileName || logText.slice(0, 60) || "ไฟล์จาก LINE",
+                caption: logText || null,
+                fileUrl: att.fileUrl,
+                fileType: att.fileType || null,
+                senderName: log.senderName || "สมาชิก LINE",
+                department: log.senderDepartment || task.department,
+                createdAt: att.createdAt || log.createdAt.toISOString(),
+                matchedSubtaskId: matchedSub?.id || null,
+                matchedSubtaskTitle: matchedSub?.title || null,
+              });
+
+              if (att.mediaType === "image" && !seen.has(att.fileUrl)) {
+                seen.add(att.fileUrl);
+                const item: CanvasSlidePhoto = {
+                  url: att.fileUrl,
+                  caption: (logText || att.fileName || task.title).slice(0, 120),
+                  source: "line",
+                };
+                photos.push(item);
+                if (!groupSeen.has(att.fileUrl)) {
+                  groupSeen.add(att.fileUrl);
+                  groupPhotos.push(item);
+                }
+                if (!globalSeen.has(att.fileUrl)) {
+                  globalSeen.add(att.fileUrl);
+                  allProjectPhotos.push(item);
+                }
+              }
+            });
+          } else if (logText) {
+            const matchedSub = matchTextToBestSubtask(logText, task.subtasks);
+            if (matchedSub) {
+              subtaskRefCounts.set(
+                matchedSub.id,
+                (subtaskRefCounts.get(matchedSub.id) || 0) + 1
+              );
             }
-            seen.add(att.fileUrl);
-            const item: CanvasSlidePhoto = {
-              url: att.fileUrl,
-              caption: (log.textContent || att.fileName || task.title).slice(0, 120),
+            references.push({
+              id: `line-text-${log.id}`,
               source: "line",
-            };
-            photos.push(item);
-            if (!groupSeen.has(att.fileUrl)) {
-              groupSeen.add(att.fileUrl);
-              groupPhotos.push(item);
-            }
-            if (!globalSeen.has(att.fileUrl)) {
-              globalSeen.add(att.fileUrl);
-              allProjectPhotos.push(item);
-            }
+              kind: "text",
+              title: logText.slice(0, 80),
+              caption: logText,
+              fileUrl: null,
+              fileType: null,
+              senderName: log.senderName || "สมาชิก LINE",
+              department: log.senderDepartment || task.department,
+              createdAt: log.createdAt.toISOString(),
+              matchedSubtaskId: matchedSub?.id || null,
+              matchedSubtaskTitle: matchedSub?.title || null,
+            });
           }
         }
 
         for (const ev of task.evidences) {
-          if (
-            !ev.fileUrl ||
-            !ev.fileType?.startsWith("image/") ||
-            seen.has(ev.fileUrl)
-          ) {
-            continue;
+          if (!ev.fileUrl) continue;
+          const evNote = (ev.note || "").trim();
+
+          if (!seenRefUrls.has(ev.fileUrl)) {
+            seenRefUrls.add(ev.fileUrl);
+            const matchedSub = matchTextToBestSubtask(
+              `${evNote} ${ev.fileName || ""}`,
+              task.subtasks
+            );
+            if (matchedSub) {
+              subtaskRefCounts.set(
+                matchedSub.id,
+                (subtaskRefCounts.get(matchedSub.id) || 0) + 1
+              );
+            }
+            references.push({
+              id: `ev-${ev.id}`,
+              source: "evidence",
+              kind: classifyRefKind(ev.fileType, ev.fileUrl),
+              title: ev.fileName || "หลักฐานงาน",
+              caption: evNote || null,
+              fileUrl: ev.fileUrl,
+              fileType: ev.fileType || null,
+              senderName: ev.uploadedBy || "คณะทำงาน",
+              department: task.department,
+              createdAt: ev.createdAt.toISOString(),
+              matchedSubtaskId: matchedSub?.id || null,
+              matchedSubtaskTitle: matchedSub?.title || null,
+            });
           }
-          seen.add(ev.fileUrl);
-          const item: CanvasSlidePhoto = {
-            url: ev.fileUrl,
-            caption: (ev.note || ev.fileName || task.title).slice(0, 120),
-            source: "evidence",
-          };
-          photos.push(item);
-          if (!groupSeen.has(ev.fileUrl)) {
-            groupSeen.add(ev.fileUrl);
-            groupPhotos.push(item);
-          }
-          if (!globalSeen.has(ev.fileUrl)) {
-            globalSeen.add(ev.fileUrl);
-            allProjectPhotos.push(item);
+
+          if (ev.fileType?.startsWith("image/") && !seen.has(ev.fileUrl)) {
+            seen.add(ev.fileUrl);
+            const item: CanvasSlidePhoto = {
+              url: ev.fileUrl,
+              caption: (evNote || ev.fileName || task.title).slice(0, 120),
+              source: "evidence",
+            };
+            photos.push(item);
+            if (!groupSeen.has(ev.fileUrl)) {
+              groupSeen.add(ev.fileUrl);
+              groupPhotos.push(item);
+            }
+            if (!globalSeen.has(ev.fileUrl)) {
+              globalSeen.add(ev.fileUrl);
+              allProjectPhotos.push(item);
+            }
           }
         }
 
@@ -434,6 +612,7 @@ export async function GET() {
             100,
             Math.round((st.completedUnits / Math.max(1, st.targetUnits)) * 100)
           ),
+          referenceCount: subtaskRefCounts.get(st.id) || 0,
         }));
 
         const recentTexts = task.lineLogs
@@ -472,6 +651,7 @@ export async function GET() {
           nextStep: savedAi?.nextStep || fallback.nextStep,
           subtasks,
           photos: photos.slice(0, 8),
+          references: references.slice(0, 24),
           routeAnimation: buildRouteForTask(task.id, task.title, task.department),
           evidenceCount: task.evidences.length,
           lineLogCount: task.lineLogs.length,
@@ -511,8 +691,11 @@ export async function GET() {
           targetUnits: 100,
           unitLabel: "%",
           percent: Math.round(t.progress),
+          referenceCount:
+            taskSlides.find((ts) => ts.taskId === t.id)?.references.length || 0,
         })),
         photos: groupPhotos.slice(0, 6),
+        references: taskSlides.flatMap((ts) => ts.references).slice(0, 20),
         evidenceCount: comm.tasks.reduce((s, t) => s + t.evidences.length, 0),
         lineLogCount: comm.tasks.reduce((s, t) => s + t.lineLogs.length, 0),
       };
@@ -579,8 +762,15 @@ export async function GET() {
             targetUnits: 100,
             unitLabel: "%",
             percent: Math.round(c.progress),
+            referenceCount:
+              committeeGroups
+                .find((cg) => cg.code === c.id)
+                ?.slides[0]?.references.length || 0,
           })),
           photos: allProjectPhotos.slice(0, 8),
+          references: committeeGroups
+            .flatMap((cg) => cg.slides[0]?.references || [])
+            .slice(0, 24),
           routeAnimation:
             mapLocations.length > 0
               ? {

@@ -20,12 +20,22 @@ import {
   Loader2,
   Maximize2,
   Minimize2,
+  Paperclip,
+  ExternalLink,
+  FileText,
+  Film,
+  MessageSquare,
+  X,
+  ZoomIn,
 } from "lucide-react";
 import CanvasSummaryStage from "@/components/CanvasSummaryStage";
 import AuthProfileModal from "@/components/AuthProfileModal";
+import ImageLightbox from "@/components/ImageLightbox";
+import { formatThaiDateTimeBE } from "@/components/ThaiDateTimePicker";
 import { PersonItem } from "@/types/project";
 import type {
   CanvasGroupData,
+  CanvasReferenceItem,
   CanvasSlideData,
 } from "@/app/api/ai/canvas-summary/route";
 
@@ -52,6 +62,14 @@ export default function AiSummaryCanvasPage() {
   const [autoPlay, setAutoPlay] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [magnifierActive, setMagnifierActive] = useState(false);
+  const [selectedSubtaskFilter, setSelectedSubtaskFilter] = useState<string>("ALL");
+  const [showRefModal, setShowRefModal] = useState(false);
+  const [lightboxState, setLightboxState] = useState<{
+    images: { src: string; alt: string }[];
+    index: number;
+    caption?: string | null;
+    meta?: string | null;
+  } | null>(null);
   const [generatingAi, setGeneratingAi] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<PersonItem | null>(null);
@@ -106,6 +124,47 @@ export default function AiSummaryCanvasPage() {
   const activeGroup = activeEntry?.group || data?.groups[0] || null;
   const currentSlide = activeEntry?.slide || null;
   const groupSlides = activeGroup?.slides || [];
+
+  // รีเซ็ตตัวกรองงานย่อยเมื่อเปลี่ยนสไลด์
+  useEffect(() => {
+    setSelectedSubtaskFilter("ALL");
+  }, [currentSlide?.id]);
+
+  const filteredReferences = useMemo<CanvasReferenceItem[]>(() => {
+    const refs = currentSlide?.references || [];
+    if (selectedSubtaskFilter === "ALL") return refs;
+    if (selectedSubtaskFilter === "UNLINKED") {
+      return refs.filter((r) => !r.matchedSubtaskId);
+    }
+    return refs.filter((r) => r.matchedSubtaskId === selectedSubtaskFilter);
+  }, [currentSlide, selectedSubtaskFilter]);
+
+  const refImageItems = useMemo(
+    () =>
+      filteredReferences
+        .filter((r) => r.kind === "image" && r.fileUrl)
+        .map((r) => ({ src: r.fileUrl!, alt: r.title })),
+    [filteredReferences]
+  );
+
+  const openRefImageLightbox = (refItem: CanvasReferenceItem) => {
+    if (!refItem.fileUrl) return;
+    const idx = Math.max(
+      0,
+      refImageItems.findIndex((i) => i.src === refItem.fileUrl)
+    );
+    setLightboxState({
+      images:
+        refImageItems.length > 0
+          ? refImageItems
+          : [{ src: refItem.fileUrl, alt: refItem.title }],
+      index: idx,
+      caption: refItem.caption || refItem.title,
+      meta: `${refItem.senderName}${
+        refItem.matchedSubtaskTitle ? ` • งานย่อย: ${refItem.matchedSubtaskTitle}` : ""
+      } • ${formatThaiDateTimeBE(refItem.createdAt)}`,
+    });
+  };
 
   const goPrev = useCallback(() => {
     if (flatSlides.length <= 1) return;
@@ -193,13 +252,19 @@ export default function AiSummaryCanvasPage() {
       } else if (e.key === "f" || e.key === "F") {
         e.preventDefault();
         toggleFullscreen();
-      } else if (e.key === "Escape" && isFullscreen && !magnifierActive) {
-        setIsFullscreen(false);
+      } else if (e.key === "Escape") {
+        if (lightboxState) {
+          setLightboxState(null);
+        } else if (showRefModal) {
+          setShowRefModal(false);
+        } else if (isFullscreen && !magnifierActive) {
+          setIsFullscreen(false);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goPrev, goNext, toggleFullscreen, isFullscreen, magnifierActive]);
+  }, [goPrev, goNext, toggleFullscreen, isFullscreen, magnifierActive, showRefModal, lightboxState]);
 
   // Auto-Play เลื่อนสไลด์ต่อเนื่องทั้ง 5 กลุ่มทุก 8 วินาที
   useEffect(() => {
@@ -501,6 +566,7 @@ export default function AiSummaryCanvasPage() {
                   animate2D={animate2D}
                   onToggleAnimate2D={() => setAnimate2D((v) => !v)}
                   onMagnifierChange={setMagnifierActive}
+                  onOpenReferences={() => setShowRefModal(true)}
                 />
 
                 {/* Slide Navigation Bar (Continuous across all 5 groups) */}
@@ -564,6 +630,165 @@ export default function AiSummaryCanvasPage() {
                     </button>
                   </div>
                 </div>
+
+                {/* Linked Timeline / LINE Evidence & Photo References Panel (คลิกดูรูป/ลิงก์อ้างอิงตามงานย่อย) */}
+                <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 inline-flex items-center gap-2">
+                      <Paperclip className="w-4 h-4 text-amber-600" />
+                      ข้อมูลอ้างอิงจากไทม์ไลน์ / LINE ที่เชื่อมโยงกับงานนี้ (
+                      {currentSlide.references?.length || 0} รายการ)
+                    </h3>
+                    <Link
+                      href="/timeline"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+                    >
+                      <Clock className="w-3.5 h-3.5" />
+                      ดูทั้งหมดในหน้าไทม์ไลน์
+                    </Link>
+                  </div>
+
+                  {/* Subtask Filter Pills */}
+                  {currentSlide.subtasks.length > 0 &&
+                    (currentSlide.references?.length || 0) > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSubtaskFilter("ALL")}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition ${
+                            selectedSubtaskFilter === "ALL"
+                              ? "bg-slate-900 text-white border-slate-900"
+                              : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          ทั้งหมด ({currentSlide.references.length})
+                        </button>
+                        {currentSlide.subtasks.map((st, idx) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => setSelectedSubtaskFilter(st.id)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition max-w-[260px] truncate ${
+                              selectedSubtaskFilter === st.id
+                                ? "bg-indigo-600 text-white border-indigo-600"
+                                : "bg-indigo-50/70 text-indigo-800 border-indigo-200 hover:bg-indigo-100"
+                            }`}
+                            title={st.title}
+                          >
+                            ข้อ {idx + 1}: {st.title.slice(0, 26)}
+                            {st.referenceCount > 0 ? ` (${st.referenceCount})` : ""}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                  {filteredReferences.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center text-xs text-slate-500">
+                      ยังไม่มีรูปภาพ ไฟล์ หรือรายงานจาก LINE ที่เชื่อมโยงในหมวดนี้
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {filteredReferences.map((refItem) => (
+                        <div
+                          key={refItem.id}
+                          className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 flex items-start gap-3 hover:border-blue-300 transition"
+                        >
+                          {refItem.kind === "image" && refItem.fileUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => openRefImageLightbox(refItem)}
+                              className="group relative w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-200 shrink-0 cursor-zoom-in"
+                              title="คลิกดูภาพขนาดใหญ่"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={refItem.fileUrl}
+                                alt={refItem.title}
+                                className="w-full h-full object-cover group-hover:scale-105 transition"
+                              />
+                              <span className="absolute inset-0 bg-slate-950/35 opacity-0 group-hover:opacity-100 transition flex items-center justify-center text-white">
+                                <ZoomIn className="w-4 h-4" />
+                              </span>
+                            </button>
+                          ) : (
+                            <div className="w-11 h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0 text-blue-600">
+                              {refItem.kind === "video" ? (
+                                <Film className="w-5 h-5 text-purple-600" />
+                              ) : refItem.kind === "text" ? (
+                                <MessageSquare className="w-5 h-5 text-emerald-600" />
+                              ) : (
+                                <FileText className="w-5 h-5 text-blue-600" />
+                              )}
+                            </div>
+                          )}
+
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                                  refItem.source === "line"
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-blue-100 text-blue-800"
+                                }`}
+                              >
+                                {refItem.source === "line" ? "LINE" : "หลักฐานงาน"}
+                              </span>
+                              {refItem.matchedSubtaskTitle && (
+                                <span
+                                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 truncate max-w-[200px]"
+                                  title={`เชื่อมโยงงานย่อย: ${refItem.matchedSubtaskTitle}`}
+                                >
+                                  ✓ {refItem.matchedSubtaskTitle}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="text-xs font-bold text-slate-900 line-clamp-1">
+                              {refItem.title}
+                            </div>
+
+                            {refItem.caption && refItem.caption !== refItem.title && (
+                              <p className="text-[11px] text-slate-600 line-clamp-2">
+                                {refItem.caption}
+                              </p>
+                            )}
+
+                            <div className="text-[10px] text-slate-400">
+                              {refItem.senderName} •{" "}
+                              {formatThaiDateTimeBE(refItem.createdAt)}
+                            </div>
+
+                            {refItem.fileUrl && (
+                              <div className="pt-0.5 flex items-center gap-2 flex-wrap">
+                                {refItem.kind === "image" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openRefImageLightbox(refItem)}
+                                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
+                                  >
+                                    <ZoomIn className="w-3 h-3" />
+                                    เปิดดูภาพใหญ่
+                                  </button>
+                                )}
+                                <a
+                                  href={refItem.fileUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  {refItem.kind === "image"
+                                    ? "ลิงก์ไฟล์รูป"
+                                    : "เปิดไฟล์ / ลิงก์อ้างอิง"}
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </>
@@ -585,6 +810,7 @@ export default function AiSummaryCanvasPage() {
               fullscreen={true}
               onToggleAnimate2D={() => setAnimate2D((v) => !v)}
               onMagnifierChange={setMagnifierActive}
+              onOpenReferences={() => setShowRefModal(true)}
             />
           </div>
 
@@ -671,6 +897,125 @@ export default function AiSummaryCanvasPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* References Modal Popup (เปิดดูรูป/ไฟล์/ลิงก์อ้างอิงได้แม้ขณะนำเสนอเต็มจอ) */}
+      {showRefModal && currentSlide && (
+        <div
+          className="fixed inset-0 z-[1050] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setShowRefModal(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-sm sm:text-base font-bold truncate inline-flex items-center gap-2">
+                  <Paperclip className="w-4 h-4 text-amber-400 shrink-0" />
+                  หลักฐานและรูปอ้างอิงจากไทม์ไลน์ / LINE ({currentSlide.references?.length || 0})
+                </h3>
+                <p className="text-xs text-slate-300 truncate">{currentSlide.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRefModal(false)}
+                className="p-1.5 rounded-lg hover:bg-white/15 shrink-0"
+                title="ปิด (Esc)"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1">
+              {filteredReferences.length === 0 ? (
+                <div className="py-12 text-center text-sm text-slate-500">
+                  ยังไม่มีรูปภาพหรือไฟล์อ้างอิงที่เชื่อมโยงกับแผ่นงานนี้
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {filteredReferences.map((refItem) => (
+                    <div
+                      key={`modal-${refItem.id}`}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex items-start gap-3"
+                    >
+                      {refItem.kind === "image" && refItem.fileUrl ? (
+                        <button
+                          type="button"
+                          onClick={() => openRefImageLightbox(refItem)}
+                          className="w-20 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-200 shrink-0 cursor-zoom-in"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={refItem.fileUrl}
+                            alt={refItem.title}
+                            className="w-full h-full object-cover hover:scale-105 transition"
+                          />
+                        </button>
+                      ) : (
+                        <div className="w-11 h-11 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0 text-blue-600">
+                          <FileText className="w-5 h-5" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        {refItem.matchedSubtaskTitle && (
+                          <span className="inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">
+                            ✓ งานย่อย: {refItem.matchedSubtaskTitle}
+                          </span>
+                        )}
+                        <div className="text-xs font-bold text-slate-900 line-clamp-1">
+                          {refItem.title}
+                        </div>
+                        {refItem.caption && (
+                          <p className="text-[11px] text-slate-600 line-clamp-2">
+                            {refItem.caption}
+                          </p>
+                        )}
+                        <div className="text-[10px] text-slate-400">
+                          {refItem.senderName} • {formatThaiDateTimeBE(refItem.createdAt)}
+                        </div>
+                        {refItem.fileUrl && (
+                          <div className="flex items-center gap-2 pt-0.5">
+                            {refItem.kind === "image" && (
+                              <button
+                                type="button"
+                                onClick={() => openRefImageLightbox(refItem)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline"
+                              >
+                                <ZoomIn className="w-3 h-3" /> ดูภาพใหญ่
+                              </button>
+                            )}
+                            <a
+                              href={refItem.fileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
+                            >
+                              <ExternalLink className="w-3 h-3" /> เปิดไฟล์/ลิงก์
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox for Reference Images */}
+      {lightboxState && (
+        <ImageLightbox
+          src={lightboxState.images[lightboxState.index]?.src || ""}
+          alt={lightboxState.images[lightboxState.index]?.alt || ""}
+          images={lightboxState.images}
+          initialIndex={lightboxState.index}
+          caption={lightboxState.caption}
+          meta={lightboxState.meta}
+          onClose={() => setLightboxState(null)}
+        />
       )}
 
       <AuthProfileModal
