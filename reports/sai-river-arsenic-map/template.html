@@ -38,6 +38,9 @@
   .small { font-size:12px; color:var(--muted); }
   .pin { width:22px; height:22px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
   .pin.host { width:28px; height:28px; border-radius:6px; }
+  .pin.stay { border-radius:5px; }
+  .pin.venue { border-radius:3px; transform:rotate(45deg); }
+  #map { cursor:crosshair; }
   .arrow { color:#fff; font-size:15px; line-height:16px; text-align:center; text-shadow:0 0 3px #000,0 0 3px #000; }
   .rlabel { background:rgba(255,255,255,.88); border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:12px; font-weight:600; white-space:nowrap; }
   .leaflet-popup-content { margin:12px; font-family:inherit; font-size:13.5px; line-height:1.5; max-height:60vh; overflow:auto; width:300px !important; }
@@ -60,6 +63,16 @@
     <h2>บ้านพญาไพรอยู่ตรงไหนของเรื่องนี้</h2>
     <div class="card host" id="hostcard"></div>
 
+    <h2>ผลคัดกรองสารหนูในพื้นที่</h2>
+    <div class="card" id="wrcard"></div>
+
+    <h2>ที่พักและสนามแข่งขัน</h2>
+    <div class="card">
+      <table id="tbls"></table>
+      <div id="jumpss"></div>
+      <p class="small">ความสูงจาก Copernicus DEM ทิศการไหลของน้ำจากแบบจำลองความสูงของผู้จัดทำ พิกัดจากหมุดใน Google Maps ยังไม่ได้ยืนยันกับสถานที่จริง ทุกแห่งอยู่ด้านใต้ของสันเขาชายแดนและไม่ระบายน้ำลงแม่น้ำสาย แต่ยังไม่มีผลตรวจน้ำของแต่ละแห่ง</p>
+    </div>
+
     <h2>แม่น้ำคำที่ผ่านเทอดไทย</h2>
     <div class="card">
       <ul>
@@ -67,7 +80,7 @@
         <li>ลำน้ำสายหลักยาวราว <b>31.5 กม.</b> เริ่มแถบดอยหัวแม่คำ ไหลไปทางตะวันออกเฉียงใต้</li>
         <li>ขอบเขตด้านเหนือเกาะตามสันเขาชายแดน ส่วนที่ล้ำเส้นชายแดนมีราว 4.6 ตร.กม. (2%) อยู่ในระยะคลาดเคลื่อนของข้อมูล</li>
         <li>แปลงเหมืองที่มีพิกัดเผยแพร่ทุกแห่งอยู่นอกพื้นที่รับน้ำนี้ แห่งที่ใกล้สุดห่างขอบเขต 2.4 กม. และระบายลงฝั่งแม่น้ำสาย</li>
-        <li>น้ำจากจุดอ้างอิงบ้านพญาไพรไหลราว <b>10 กม.</b> ถึงเทอดไทย</li>
+        <li>น้ำจากโรงเรียนพญาไพรไตรมิตรไหลราว <b>16 กม.</b> ถึงเทอดไทย ส่วนน้ำจากโรงเรียนบ้านพญาไพรไหลไปทางตะวันออกตามลำห้วยอีกสายหนึ่ง ไม่ผ่านเทอดไทย</li>
       </ul>
       <b>ข้อที่ยังเปิดอยู่</b>
       <ul>
@@ -106,7 +119,7 @@
 /*__DATA__*/
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const C = { mine: css("--mine"), station: css("--sai"), news: css("--ruak"), info: "#8c8c8c", host: css("--host") };
+const C = { mine: css("--mine"), station: css("--sai"), news: css("--ruak"), info: "#8c8c8c", host: css("--host"), stay: "#0f766e", venue: "#1f2937" };
 document.getElementById("built").textContent = DATA.built;
 
 const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; ผู้ร่วมจัดทำ OpenStreetMap" });
@@ -126,14 +139,18 @@ legend.onAdd = () => {
     <div><span class="sw" style="background:var(--kham)"></span>แม่น้ำคำ: ยังไม่มีผลตรวจ</div>
     <div><span class="dash" style="border-color:var(--kham)"></span>ต้นน้ำและห้วยสาขาแม่คำ (ประมาณ)</div>
     <div><span class="sw" style="background:rgba(42,122,196,.25);height:12px;border:1px solid var(--kham)"></span>พื้นที่รับน้ำแม่คำเหนือเทอดไทย</div>
-    <div><span class="dash" style="border-color:var(--host)"></span>ทางน้ำจากพญาไพรถึงเทอดไทย</div>
+    <div><span class="dash" style="border-color:var(--host)"></span>ทางน้ำจากโรงเรียนพญาไพรทั้งสองแห่ง (ประมาณ)</div>
     <div><span class="dash" style="border-color:var(--ruak)"></span>ทางน้ำสมมติจากไหล่ใต้ดอยก่อวัน</div>
     <div><span class="sw" style="background:#000;height:2px"></span>แนวชายแดนไทย – เมียนมา</div>
     <div><span class="dot" style="background:var(--mine)"></span>แหล่งเหมืองต้นน้ำ</div>
     <div><span class="dot" style="background:var(--sai)"></span>จุดตรวจของกรมควบคุมมลพิษ</div>
     <div><span class="dot" style="background:var(--ruak)"></span>ข่าวตามพื้นที่</div>
     <div><span class="dot" style="background:#8c8c8c"></span>จุดอ้างอิง</div>
-    <div><span class="dot" style="background:var(--host);border-radius:3px"></span>บ้านพญาไพร</div>
+    <div><span class="dot" style="background:var(--host);border-radius:3px"></span>โรงเรียนบ้านพญาไพร (เจ้าภาพ)</div>
+    <div><span class="dot" style="background:#0f766e;border-radius:3px"></span>ที่พักนักกีฬา</div>
+    <div><span class="dot" style="background:#1f2937;border-radius:2px;transform:rotate(45deg)"></span>สนามแข่งขัน</div>
+    <div><span class="dot" style="background:#2e9e4f;width:10px;height:10px;border-width:1.5px;margin:0 2px"></span>ผลคัดกรองสารหนูไม่เกิน 10 µg/L (ชุดทดสอบ)</div>
+    <div class="small">คลิกที่ว่างบนแผนที่เพื่อดูระดับความสูงของจุดนั้น</div>
     <div class="small">ลูกศรสีขาวบนเส้นน้ำคือทิศการไหล แตะหมุดเพื่อดูค่าตรวจและข่าว</div></div>`;
   L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
   return d;
@@ -147,6 +164,7 @@ for (const g of R.khamSegs) L.polyline(g, { color: css("--kham"), weight: 2, das
 L.polyline(R.khamStem, { color: css("--kham"), weight: 3, dashArray: "7 5", interactive: false }).addTo(gKham);
 L.polyline(R.kwPath, { color: css("--ruak"), weight: 3, dashArray: "3 6", interactive: false }).addTo(gKham);
 L.polyline(R.ppPath, { color: css("--host"), weight: 3.5, dashArray: "3 6", interactive: false }).addTo(gKham);
+L.polyline(R.tmPath, { color: css("--host"), weight: 3.5, dashArray: "3 6", interactive: false }).addTo(gKham);
 const gRiver = L.layerGroup().addTo(map);
 const draw = (pts, color, w, dash) => L.polyline(pts, { color, weight: w, opacity: 0.92, dashArray: dash }).addTo(gRiver);
 draw(R.border, "#000", 2, "6 5");
@@ -199,7 +217,7 @@ function popup(p) {
   }
   return h;
 }
-const groups = { host: "บ้านพญาไพร", mine: "แหล่งเหมืองต้นน้ำ", station: "จุดตรวจคุณภาพน้ำ", news: "ข่าวตามพื้นที่", info: "จุดอ้างอิง" };
+const groups = { host: "บ้านพญาไพร", stay: "ที่พักนักกีฬา", venue: "สนามแข่งขัน", mine: "แหล่งเหมืองต้นน้ำ", station: "จุดตรวจคุณภาพน้ำ", news: "ข่าวตามพื้นที่", info: "จุดอ้างอิง" };
 const layers = {}, markers = {};
 for (const k in groups) layers[k] = L.layerGroup().addTo(map);
 for (const p of DATA.pins) {
@@ -207,7 +225,13 @@ for (const p of DATA.pins) {
   markers[p.id] = L.marker(p.ll, { title: p.name, zIndexOffset: p.type === "host" ? 500 : 0, icon: L.divIcon({ className: "", html: `<div class="pin ${p.type}" style="background:${C[p.type]}"></div>`, iconSize: [s, s], iconAnchor: [s / 2, s / 2] }) })
     .bindPopup(popup(p), { maxWidth: 330 }).addTo(layers[p.type]);
 }
-const overlays = { "เส้นทางน้ำ": gRiver, "วิเคราะห์ลุ่มน้ำแม่คำ": gKham };
+
+const wrColor = (v) => (v > 50 ? "#c81e1e" : v > 10 ? "#e8a013" : "#2e9e4f");
+const thDate = (d) => new Date(d + "T00:00:00+07:00").toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
+const wrHtml = (p) => "<h3>ผลคัดกรองสารหนู " + p.items.length + " จุด</h3><table><tr><th>จุดเก็บ</th><th>µg/L</th></tr>" + p.items.map((i) => "<tr><td>" + esc(i[1]) + "<div class='small'>" + esc(i[2]) + " · " + thDate(i[4]) + " · " + esc(i[5]) + "</div></td><td>" + i[3] + "</td></tr>").join("") + "</table><div class='small'>ค่าคัดกรองจากชุดทดสอบภาคสนาม ยังไม่ใช่ผลห้องปฏิบัติการ เกณฑ์ 10 µg/L (0.010 มก./ล.) ตำแหน่งตามที่ผู้เก็บตัวอย่างบันทึก · ข้อมูล <a href='" + DATA.wr.url + "' target='_blank' rel='noopener'>waterroom.pro</a> ดึงเมื่อ " + DATA.wr.fetched + "</div>";
+const gWr = L.layerGroup().addTo(map), wrCanvas = L.canvas({ padding: 0.3 });
+for (const p of DATA.wr.pts) L.circleMarker(p.ll, { renderer: wrCanvas, radius: 6, color: "#fff", weight: 1.5, fillColor: wrColor(p.max), fillOpacity: 1 }).bindPopup(() => wrHtml(p), { maxWidth: 300 }).addTo(gWr);
+const overlays = { "เส้นทางน้ำ": gRiver, "วิเคราะห์ลุ่มน้ำแม่คำ": gKham, "ผลคัดกรองสารหนู (ชุดทดสอบ)": gWr };
 for (const k in groups) overlays[groups[k]] = layers[k];
 L.control.layers({ "OpenStreetMap": osm, "ภูมิประเทศ (เห็นสันเขา)": topo, "ภาพดาวเทียม": sat }, overlays, { collapsed: true }).addTo(map);
 map.fitBounds(L.latLngBounds(R.saiUpper.concat(R.ruakLower, R.kokTh, [[20.40, 99.32]])), { padding: [20, 20] });
@@ -219,6 +243,21 @@ document.getElementById("tblk").innerHTML = "<tr><th>รอบตรวจ</th>"
   `<tr><td><a href="${esc(r.src)}" target="_blank" rel="noopener">${esc(r.round)}</a>${r.other ? `<div class="small">${esc(r.other)}</div>` : ""}</td>${DATA.KK.map((k) => `<td>${r.kk[k] ? fmt(r.kk[k]) : "–"}</td>`).join("")}</tr>`).join("");
 const jumpList = (el, order) => { document.getElementById(el).innerHTML = order.map((id, i) => `<button class="jump" data-id="${id}">${i + 1}. ${esc(DATA.pins.find((p) => p.id === id).name)}</button>`).join(""); };
 jumpList("jumpsm", ["kham-src", "kw", "pp", "tt"]);
+document.getElementById("wrcard").innerHTML = "<ul><li>ตำบลเทอดไทยและพื้นที่รับน้ำแม่คำ <b>" + DATA.wr.n + " จุด</b> อ่านได้สูงสุด <b>" + DATA.wr.max + " µg/L</b> ไม่มีจุดใดเกินเกณฑ์ 10 µg/L</li><li>ทั้งอำเภอแม่ฟ้าหลวง " + DATA.wr.mfl.n + " จุด สูงสุด " + DATA.wr.mfl.max + " µg/L</li><li>จุดสีเขียวเล็กบนแผนที่คือจุดเก็บตัวอย่าง แตะเพื่อดูรายละเอียด</li></ul><p class='small'>ค่าคัดกรองจากชุดทดสอบภาคสนามโดย รพ.สต. ในพื้นที่ เมื่อ 25–26 พ.ย. 2569 ยังไม่ใช่ผลห้องปฏิบัติการ ข้อมูลจาก <a href='" + DATA.wr.url + "' target='_blank' rel='noopener'>WaterRoom</a> ดึงเมื่อ " + DATA.wr.fetched + " แสดงเฉพาะพื้นที่เทอดไทยและลุ่มน้ำแม่คำ และฝังไว้ในหน้านี้ จึงไม่อัปเดตเอง</p>";
+const sites = DATA.pins.filter((p) => p.site);
+document.getElementById("tbls").innerHTML = "<tr><th>สถานที่</th><th>สูง (ม.)</th><th>น้ำไหลลง</th></tr>" + sites.map((p) => `<tr><td>${esc(p.name.replace(/ \(.*$/, ""))}<div class="small">${p.type === "venue" ? "สนามแข่งขัน" : "ที่พัก"}</div></td><td>${p.site.elev.toLocaleString("th-TH")}</td><td style="text-align:left">${esc(p.site.drain)}</td></tr>`).join("");
+jumpList("jumpss", sites.map((p) => p.id));
+async function elevationAt(lat, lon) {
+  const r = await fetch("https://api.open-meteo.com/v1/elevation?latitude=" + lat.toFixed(5) + "&longitude=" + lon.toFixed(5));
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()).elevation[0];
+}
+const elevHtml = (lat, lon, h) => "<b>" + (h === null ? "อ่านความสูงไม่สำเร็จ" : h === undefined ? "กำลังอ่านความสูง…" : "สูงจากระดับน้ำทะเลราว " + Math.round(h).toLocaleString("th-TH") + " ม.") + "</b><div class='small'>พิกัด " + lat.toFixed(5) + ", " + lon.toFixed(5) + "<br>ข้อมูลความสูง Copernicus DEM ความละเอียดราว 90 ม. ผ่าน Open-Meteo คลาดเคลื่อนได้หลายเมตร</div>";
+map.on("click", async (e) => {
+  const { lat, lng } = e.latlng;
+  const pop = L.popup({ maxWidth: 260 }).setLatLng(e.latlng).setContent(elevHtml(lat, lng)).openOn(map);
+  try { pop.setContent(elevHtml(lat, lng, await elevationAt(lat, lng))); } catch { pop.setContent(elevHtml(lat, lng, null)); }
+});
 jumpList("jumps", ["mine-mk", "sa01", "town", "sa02", "sa03", "conf", "sopruak", "pp"]);
 jumpList("jumpsk", ["k-mine-g", "k-mine-e", "k-mine-w", "kk01", "k-kwd", "kk07", "k-sop"]);
 document.querySelector("aside").addEventListener("click", (e) => {

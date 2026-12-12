@@ -50,6 +50,7 @@
   <button data-view="sai">แม่น้ำสาย เหมืองถึงแม่สาย</button>
   <button data-view="kham">ลุ่มน้ำแม่คำถึงเทอดไทย</button>
   <button data-view="kok">แม่น้ำกก</button>
+  <button data-view="sites">ที่พักและสนามแข่งขัน</button>
   <label>ขยายความสูง <input id="exag" type="range" min="1" max="4" step="0.5" value="2"> <span id="exagv">2 เท่า</span></label>
   <select id="base"><option value="sat">ภาพดาวเทียม</option><option value="osm">OpenStreetMap</option></select>
   <a class="btn" href="index.html">กลับแผนที่ 2 มิติ</a>
@@ -64,14 +65,18 @@
     <div><span class="sw" style="background:var(--kham)"></span>แม่น้ำคำ: ยังไม่มีผลตรวจ</div>
     <div><span class="dash" style="border-color:var(--kham)"></span>ต้นน้ำและห้วยสาขาแม่คำ (ประมาณ)</div>
     <div><span class="sw" style="background:rgba(42,122,196,.3);height:12px;border:1px solid var(--kham)"></span>พื้นที่รับน้ำแม่คำเหนือเทอดไทย</div>
-    <div><span class="dash" style="border-color:var(--host)"></span>ทางน้ำจากพญาไพรถึงเทอดไทย</div>
+    <div><span class="dash" style="border-color:var(--host)"></span>ทางน้ำจากโรงเรียนพญาไพรทั้งสองแห่ง (ประมาณ)</div>
     <div><span class="dash" style="border-color:var(--ruak)"></span>ทางน้ำสมมติจากไหล่ใต้ดอยก่อวัน</div>
     <div><span class="sw" style="background:#ffe14a;height:3px"></span>แนวชายแดนไทย – เมียนมา</div>
     <div><span class="dot" style="background:var(--mine)"></span>แหล่งเหมืองต้นน้ำ</div>
     <div><span class="dot" style="background:var(--sai)"></span>จุดตรวจของกรมควบคุมมลพิษ</div>
     <div><span class="dot" style="background:var(--ruak)"></span>ข่าวตามพื้นที่</div>
     <div><span class="dot" style="background:#8c8c8c"></span>จุดอ้างอิง</div>
-    <div><span class="dot" style="background:var(--host)"></span>บ้านพญาไพร</div>
+    <div><span class="dot" style="background:var(--host)"></span>โรงเรียนบ้านพญาไพร (เจ้าภาพ)</div>
+    <div><span class="dot" style="background:#14b8a6"></span>ที่พักนักกีฬา</div>
+    <div><span class="dot" style="background:#111827"></span>สนามแข่งขัน</div>
+    <div><span class="dot" style="background:#2e9e4f;width:10px;height:10px"></span>ผลคัดกรองสารหนูไม่เกิน 10 µg/L (ชุดทดสอบ)</div>
+    <div class="small">คลิกที่พื้นแผนที่เพื่อดูระดับความสูงของจุดนั้น</div>
     <div class="small">ลูกศรสีขาวคือทิศการไหล ลากเมาส์ซ้ายเพื่อเลื่อน ลากเมาส์ขวาหรือล้อเพื่อซูม กด Ctrl ค้างแล้วลากเพื่อเอียงมุมมอง แตะหมุดเพื่อดูรายละเอียด</div>
   </div>
 </details>
@@ -117,6 +122,7 @@ line(R.khamStem, col("--kham"), 3, true);
 line(R.kham, col("--kham"), 4);
 line(R.kwPath, col("--ruak"), 3, true);
 line(R.ppPath, col("--host"), 3.5, true);
+line(R.tmPath, col("--host"), 3.5, true);
 line(R.kokMy, col("--kok"), 4);
 line(R.kokTh, col("--kok"), 5);
 line(R.ruakLower, col("--ruak"), 5);
@@ -137,7 +143,7 @@ function arrows(pts, everyKm) {
 }
 arrows(R.saiUpper, 7); arrows(R.saiLower, 5); arrows(R.ruakLower, 6); arrows(R.kham, 9); arrows(R.khamStem, 7); arrows(R.kokMy, 12); arrows(R.kokTh, 12);
 
-const C = { mine: "--mine", station: "--sai", news: "--ruak", info: "#8c8c8c", host: "--host" };
+const C = { mine: "--mine", station: "--sai", news: "--ruak", info: "#8c8c8c", host: "--host", stay: "#14b8a6", venue: "#111827" };
 const byId = {};
 for (const p of DATA.pins) {
   const host = p.type === "host";
@@ -145,6 +151,7 @@ for (const p of DATA.pins) {
     id: "pin:" + p.id, position: Cesium.Cartesian3.fromDegrees(p.ll[1], p.ll[0]),
     point: { pixelSize: host ? 18 : 13, color: col(C[p.type]), outlineColor: Cesium.Color.WHITE, outlineWidth: 2.5, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY },
     label: { text: p.name.replace(/ \(.*$/, ""), font: (host ? "600 16px" : "600 13px") + ' "Sarabun","Leelawadee UI",Tahoma,sans-serif', fillColor: Cesium.Color.WHITE, outlineColor: Cesium.Color.BLACK, outlineWidth: 4, style: Cesium.LabelStyle.FILL_AND_OUTLINE, verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -14), heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, host ? 400000 : 70000) },
+    properties: { pin: true },
   });
 }
 const riverLabel = (ll, text) => viewer.entities.add({ position: Cesium.Cartesian3.fromDegrees(ll[1], ll[0]), label: { text, font: '600 14px "Sarabun","Leelawadee UI",Tahoma,sans-serif', fillColor: Cesium.Color.fromCssColorString("#fff7c2"), outlineColor: Cesium.Color.BLACK, outlineWidth: 4, style: Cesium.LabelStyle.FILL_AND_OUTLINE, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(20000, 320000) } });
@@ -155,6 +162,11 @@ riverLabel([20.20, 99.345], "แม่น้ำกก");
 riverLabel([19.985, 99.56], "แม่น้ำกก");
 riverLabel([20.338, 99.585], "สันเขาชายแดน ~1,230 ม.");
 
+
+const wrColor = (v) => (v > 50 ? "#c81e1e" : v > 10 ? "#e8a013" : "#2e9e4f");
+const thDate = (d) => new Date(d + "T00:00:00+07:00").toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
+const wrHtml = (p) => "<h3>ผลคัดกรองสารหนู " + p.items.length + " จุด</h3><table><tr><th>จุดเก็บ</th><th>µg/L</th></tr>" + p.items.map((i) => "<tr><td>" + esc(i[1]) + "<div class='small'>" + esc(i[2]) + " · " + thDate(i[4]) + " · " + esc(i[5]) + "</div></td><td>" + i[3] + "</td></tr>").join("") + "</table><div class='small'>ค่าคัดกรองจากชุดทดสอบภาคสนาม ยังไม่ใช่ผลห้องปฏิบัติการ เกณฑ์ 10 µg/L (0.010 มก./ล.) ตำแหน่งตามที่ผู้เก็บตัวอย่างบันทึก · ข้อมูล <a href='" + DATA.wr.url + "' target='_blank' rel='noopener'>waterroom.pro</a> ดึงเมื่อ " + DATA.wr.fetched + "</div>";
+for (const [i, p] of DATA.wr.pts.entries()) viewer.entities.add({ id: "wr:" + i, position: Cesium.Cartesian3.fromDegrees(p.ll[1], p.ll[0]), point: { pixelSize: 8, color: Cesium.Color.fromCssColorString(wrColor(p.max)), outlineColor: Cesium.Color.WHITE, outlineWidth: 1.5, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY, distanceDisplayCondition: new Cesium.DistanceDisplayCondition(0, 90000) } });
 const fmt = (v) => v.toFixed(3);
 function detail(p) {
   let h = `<h3>${esc(p.name)}</h3><div>${p.type === "host" ? p.body : esc(p.body)}</div>`;
@@ -172,12 +184,13 @@ function detail(p) {
 }
 const info = document.getElementById("info");
 viewer.selectedEntityChanged.addEventListener((e) => {
+  if (e && typeof e.id === "string" && e.id.startsWith("wr:")) { document.getElementById("infobody").innerHTML = wrHtml(DATA.wr.pts[+e.id.slice(3)]); info.style.display = "block"; info.scrollTop = 0; return; }
   const id = e && typeof e.id === "string" && e.id.startsWith("pin:") ? e.id.slice(4) : null;
   if (!id) { info.style.display = "none"; return; }
   document.getElementById("infobody").innerHTML = detail(DATA.pins.find((p) => p.id === id));
   info.style.display = "block"; info.scrollTop = 0;
 });
-info.querySelector(".x").addEventListener("click", () => { viewer.selectedEntity = undefined; });
+info.querySelector(".x").addEventListener("click", () => { viewer.selectedEntity = undefined; info.style.display = "none"; });
 
 const views = {
   all: [20.22, 99.72, 0, -55, 175000],
@@ -185,6 +198,7 @@ const views = {
   sai: [20.43, 99.74, 90, -28, 48000],
   kham: [20.30, 99.575, 305, -30, 42000],
   kok: [20.22, 99.37, 0, -35, 75000],
+  sites: [20.295, 99.63, 0, -40, 17000],
 };
 function go(name, duration) {
   const [lat, lon, heading, pitch, range] = views[name];
@@ -193,6 +207,27 @@ function go(name, duration) {
 document.getElementById("top").addEventListener("click", (e) => { const v = e.target.dataset && e.target.dataset.view; if (v) go(v, 2.5); });
 document.getElementById("exag").addEventListener("input", (e) => { viewer.scene.verticalExaggeration = +e.target.value; document.getElementById("exagv").textContent = e.target.value + " เท่า"; });
 document.getElementById("base").addEventListener("change", (e) => { const l = viewer.imageryLayers; l.remove(l.get(0)); l.addImageryProvider(layers[e.target.value](), 0); });
+
+async function elevationAt(lat, lon) {
+  const r = await fetch("https://api.open-meteo.com/v1/elevation?latitude=" + lat.toFixed(5) + "&longitude=" + lon.toFixed(5));
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()).elevation[0];
+}
+const elevHtml = (lat, lon, h) => "<b>" + (h === null ? "อ่านความสูงไม่สำเร็จ" : h === undefined ? "กำลังอ่านความสูง…" : "สูงจากระดับน้ำทะเลราว " + Math.round(h).toLocaleString("th-TH") + " ม.") + "</b><div class='small'>พิกัด " + lat.toFixed(5) + ", " + lon.toFixed(5) + "<br>ข้อมูลความสูง Copernicus DEM ความละเอียดราว 90 ม. ผ่าน Open-Meteo คลาดเคลื่อนได้หลายเมตร</div>";
+const elevEnt = viewer.entities.add({ show: false, point: { pixelSize: 9, color: Cesium.Color.YELLOW, outlineColor: Cesium.Color.BLACK, outlineWidth: 2, heightReference: Cesium.HeightReference.CLAMP_TO_GROUND, disableDepthTestDistance: Number.POSITIVE_INFINITY } });
+viewer.screenSpaceEventHandler.setInputAction(async (m) => {
+  const picked = viewer.scene.pick(m.position);
+  if (picked && picked.id && typeof picked.id.id === "string" && /^(pin|wr):/.test(picked.id.id)) { viewer.selectedEntity = picked.id; return; }
+  const hit = viewer.scene.globe.pick(viewer.camera.getPickRay(m.position), viewer.scene);
+  if (!hit) return;
+  const c = Cesium.Cartographic.fromCartesian(hit), lat = Cesium.Math.toDegrees(c.latitude), lon = Cesium.Math.toDegrees(c.longitude);
+  viewer.selectedEntity = undefined;
+  elevEnt.position = Cesium.Cartesian3.fromDegrees(lon, lat); elevEnt.show = true;
+  const body = document.getElementById("infobody");
+  body.innerHTML = "<h3>ระดับความสูงของจุดที่คลิก</h3>" + elevHtml(lat, lon); info.style.display = "block";
+  let h = null; try { h = await elevationAt(lat, lon); } catch {}
+  body.innerHTML = "<h3>ระดับความสูงของจุดที่คลิก</h3>" + elevHtml(lat, lon, h); info.style.display = "block";
+}, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 go("ridge", 0);
 </script>
 </body>
