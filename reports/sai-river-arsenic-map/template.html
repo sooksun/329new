@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เส้นทางการปนเปื้อนสารหนู แม่น้ำสายและแม่น้ำกก</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --ink:#1d2433; --muted:#5b6475; --line:#dfe3ea; --bg:#f6f7f9; --sai:#d61c1c; --ruak:#f58c0a; --kham:#2a7ac4; --kok:#a0329c; --host:#1e8a3c; --mine:#7a2f2f; }
+  * { box-sizing:border-box; }
+  html,body { height:100%; margin:0; font-family:"Sarabun","Leelawadee UI","Noto Sans Thai",Tahoma,sans-serif; color:var(--ink); }
+  body { display:flex; flex-direction:column; }
+  header { padding:10px 14px; background:#fff; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:18px; line-height:1.35; }
+  header p { margin:2px 0 0; font-size:13px; color:var(--muted); }
+  main { flex:1; display:flex; min-height:0; }
+  #map { flex:1; min-height:0; background:#e8ecef; }
+  aside { width:340px; overflow:auto; background:var(--bg); border-left:1px solid var(--line); padding:12px; font-size:14px; line-height:1.55; }
+  aside h2 { font-size:15px; margin:14px 0 6px; }
+  aside h2:first-child { margin-top:0; }
+  .maplegend { background:rgba(255,255,255,.94); border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:12.5px; line-height:1.45; max-width:290px; box-shadow:0 1px 5px rgba(0,0,0,.3); }
+  .maplegend summary { font-weight:700; font-size:13px; cursor:pointer; }
+  .maplegend .legend { margin-top:4px; max-height:46vh; overflow:auto; }
+  .dash { width:26px; height:0; border-top:3px dashed; flex:none; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 12px; margin-bottom:10px; }
+  .card.warn { border-left:4px solid var(--ruak); }
+  .card.host { border-left:4px solid var(--host); }
+  .card ul { margin:4px 0 6px; padding-left:18px; }
+  .legend div { display:flex; align-items:center; gap:8px; margin:3px 0; }
+  .sw { width:26px; height:5px; border-radius:3px; flex:none; }
+  .dot { width:14px; height:14px; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px rgba(0,0,0,.35); flex:none; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; font-variant-numeric:tabular-nums; }
+  th,td { border-bottom:1px solid var(--line); padding:3px 4px; text-align:right; }
+  th:first-child,td:first-child { text-align:left; }
+  td.hi { color:#a80f0f; font-weight:700; }
+  .jump { display:block; width:100%; text-align:left; background:#fff; border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:4px 0; font:inherit; cursor:pointer; }
+  .jump:hover { border-color:#9aa4b5; }
+  .small { font-size:12px; color:var(--muted); }
+  .pin { width:22px; height:22px; border-radius:50%; border:2.5px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.5); }
+  .pin.host { width:28px; height:28px; border-radius:6px; }
+  .arrow { color:#fff; font-size:15px; line-height:16px; text-align:center; text-shadow:0 0 3px #000,0 0 3px #000; }
+  .rlabel { background:rgba(255,255,255,.88); border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:12px; font-weight:600; white-space:nowrap; }
+  .leaflet-popup-content { margin:12px; font-family:inherit; font-size:13.5px; line-height:1.5; max-height:60vh; overflow:auto; width:300px !important; }
+  .leaflet-popup-content h3 { margin:0 0 4px; font-size:15px; }
+  .news { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }
+  .news img { width:100%; max-height:160px; object-fit:cover; border-radius:6px; display:block; margin-bottom:4px; background:#eef0f3; }
+  .news b { display:block; }
+  .facts ul { margin:2px 0 6px; padding-left:18px; }
+  @media (max-width:820px) { main { flex-direction:column; } aside { width:auto; max-height:42vh; border-left:0; border-top:1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>เส้นทางการปนเปื้อนสารหนู: แม่น้ำสายและแม่น้ำกก จากเหมืองในรัฐฉานถึงเชียงราย</h1>
+  <p>ข้อมูลประกอบการเตรียมงานกีฬา 329 ครั้งที่ 31 บ้านพญาไพร · จัดทำ <span id="built"></span> · แตะหมุดเพื่อดูค่าตรวจและข่าวอ้างอิง · <a href="3d.html"><b>เปิดแผนที่ 3 มิติ</b></a></p>
+</header>
+<main>
+  <div id="map"></div>
+  <aside>
+    <h2>บ้านพญาไพรอยู่ตรงไหนของเรื่องนี้</h2>
+    <div class="card host" id="hostcard"></div>
+
+    <h2>แม่น้ำคำที่ผ่านเทอดไทย</h2>
+    <div class="card">
+      <ul>
+        <li>ที่เทอดไทย แม่น้ำคำรับน้ำจากพื้นที่ราว <b>242 ตร.กม.</b> สูงตั้งแต่ 513 ถึง 1,793 ม.</li>
+        <li>ลำน้ำสายหลักยาวราว <b>31.5 กม.</b> เริ่มแถบดอยหัวแม่คำ ไหลไปทางตะวันออกเฉียงใต้</li>
+        <li>ขอบเขตด้านเหนือเกาะตามสันเขาชายแดน ส่วนที่ล้ำเส้นชายแดนมีราว 4.6 ตร.กม. (2%) อยู่ในระยะคลาดเคลื่อนของข้อมูล</li>
+        <li>แปลงเหมืองที่มีพิกัดเผยแพร่ทุกแห่งอยู่นอกพื้นที่รับน้ำนี้ แห่งที่ใกล้สุดห่างขอบเขต 2.4 กม. และระบายลงฝั่งแม่น้ำสาย</li>
+        <li>น้ำจากจุดอ้างอิงบ้านพญาไพรไหลราว <b>10 กม.</b> ถึงเทอดไทย</li>
+      </ul>
+      <b>ข้อที่ยังเปิดอยู่</b>
+      <ul>
+        <li>ดอยก่อวันอยู่บนสันปันน้ำพอดี เหมืองทองที่มีรายงานว่าอยู่ใกล้กันนั้นไม่ทราบพิกัด ถ้าอยู่ไหล่เขาด้านใต้ น้ำจะลงแม่น้ำคำเหนือเทอดไทย</li>
+        <li>ยังไม่มีผลตรวจสารหนูของแม่น้ำคำ และไม่พบว่ากรมควบคุมมลพิษมีสถานีตรวจบนแม่น้ำนี้</li>
+      </ul>
+      <p class="small">คำนวณจากแบบจำลองความสูง SRTM ที่ความละเอียดราว 320 ม. ไม่ใช่ขอบเขตลุ่มน้ำของหน่วยงานรัฐ เส้นประคือตำแหน่งลำน้ำโดยประมาณ</p>
+    </div>
+    <div id="jumpsm" class="jumps"></div>
+
+    <h2>ค่าสารหนูในแม่น้ำสาย (มก./ล.)</h2>
+    <div class="card">
+      <table id="tbl"></table>
+      <p class="small">มาตรฐานน้ำผิวดิน 0.010 มก./ล. ตัวหนาสีแดงคือเกิน 10 เท่า ที่มา: กรมควบคุมมลพิษ ผ่านรายงานข่าว (กดชื่อรอบเพื่อเปิดแหล่งข่าว) ไม่พบค่ารายสถานีของรอบ 21, 24 และ 25</p>
+    </div>
+
+    <h2>ค่าสารหนูในแม่น้ำกก (มก./ล.)</h2>
+    <div class="card">
+      <table id="tblk"></table>
+      <p class="small">ช่องว่าง (–) คือไม่เกินมาตรฐานในรอบนั้น KK01 สะพานท่าตอน · KK02 สะพานแม่นาวาง-ท่าตอน · KK05 สะพานแม่ยาว-ดอยฮาง · KK07 สะพานข้ามแม่น้ำกก ตัวเมืองเชียงราย ช่วงต้นวิกฤต (เม.ย. 2568) ที่บ้านแก่งตุ้มวัดได้ 0.026 มก./ล.</p>
+    </div>
+
+    <h2>ไล่ตามแม่น้ำสาย</h2>
+    <div id="jumps" class="jumps"></div>
+    <h2>ไล่ตามแม่น้ำกก</h2>
+    <div id="jumpsk" class="jumps"></div>
+
+    <h2>ข้อจำกัดของข้อมูล</h2>
+    <div class="card warn small">
+      หมุดที่ระบุว่า "โดยประมาณ" ไม่ใช่พิกัดสำรวจ ไม่มีแหล่งใดเผยพิกัดเหมืองแม่โจ๊ก นายาว ปางตุ้ง ดอยก่อวัน หรือกลุ่มเหมืองกว่า 20 แห่งในเขตท่าขี้เหล็ก จึงไม่ได้ปักหมุด กรมควบคุมมลพิษไม่ได้เผยพิกัดสถานีตรวจ หมุดสถานีแม่น้ำกกจึงใช้พิกัดสะพานที่เป็นชื่อสถานี เส้นแม่น้ำช่วงบนสุดเริ่มที่ขอบเขตที่มีในแผนที่ ไม่ใช่ต้นน้ำจริง ภาพข่าวเป็นของสำนักข่าวต้นทาง แสดงผ่านลิงก์
+    </div>
+  </aside>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/*__DATA__*/
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const C = { mine: css("--mine"), station: css("--sai"), news: css("--ruak"), info: "#8c8c8c", host: css("--host") };
+document.getElementById("built").textContent = DATA.built;
+
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; ผู้ร่วมจัดทำ OpenStreetMap" });
+const topo = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { maxZoom: 17, attribution: "&copy; OpenStreetMap, SRTM | OpenTopoMap (CC-BY-SA)" });
+const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 18, attribution: "ภาพถ่ายดาวเทียม &copy; Esri และผู้ให้ข้อมูล" });
+const map = L.map("map", { layers: [osm] });
+L.control.scale({ imperial: false, position: "bottomright" }).addTo(map);
+const legend = L.control({ position: "bottomleft" });
+legend.onAdd = () => {
+  const d = L.DomUtil.create("details", "maplegend");
+  d.open = window.innerWidth > 820;
+  d.innerHTML = `<summary>สัญลักษณ์และคำอธิบาย</summary><div class="legend">
+    <div><span class="sw" style="background:var(--sai)"></span>แม่น้ำสาย: สารหนูเกินมาตรฐานทุกรอบตรวจ</div>
+    <div><span class="sw" style="background:var(--ruak)"></span>แม่น้ำรวกหลังรับน้ำสาย: เกินบางรอบ</div>
+    <div><span class="sw" style="background:var(--kok)"></span>แม่น้ำกก: เกินเล็กน้อย 3–7 จุดต่อรอบ (ปี 2569)</div>
+    <div><span class="sw" style="background:#8c8c8c"></span>แม่น้ำรวกตอนบน: ไม่มีข้อมูล</div>
+    <div><span class="sw" style="background:var(--kham)"></span>แม่น้ำคำ: ยังไม่มีผลตรวจ</div>
+    <div><span class="dash" style="border-color:var(--kham)"></span>ต้นน้ำและห้วยสาขาแม่คำ (ประมาณ)</div>
+    <div><span class="sw" style="background:rgba(42,122,196,.25);height:12px;border:1px solid var(--kham)"></span>พื้นที่รับน้ำแม่คำเหนือเทอดไทย</div>
+    <div><span class="dash" style="border-color:var(--host)"></span>ทางน้ำจากพญาไพรถึงเทอดไทย</div>
+    <div><span class="dash" style="border-color:var(--ruak)"></span>ทางน้ำสมมติจากไหล่ใต้ดอยก่อวัน</div>
+    <div><span class="sw" style="background:#000;height:2px"></span>แนวชายแดนไทย – เมียนมา</div>
+    <div><span class="dot" style="background:var(--mine)"></span>แหล่งเหมืองต้นน้ำ</div>
+    <div><span class="dot" style="background:var(--sai)"></span>จุดตรวจของกรมควบคุมมลพิษ</div>
+    <div><span class="dot" style="background:var(--ruak)"></span>ข่าวตามพื้นที่</div>
+    <div><span class="dot" style="background:#8c8c8c"></span>จุดอ้างอิง</div>
+    <div><span class="dot" style="background:var(--host);border-radius:3px"></span>บ้านพญาไพร</div>
+    <div class="small">ลูกศรสีขาวบนเส้นน้ำคือทิศการไหล แตะหมุดเพื่อดูค่าตรวจและข่าว</div></div>`;
+  L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+  return d;
+};
+legend.addTo(map);
+
+const R = DATA.rivers;
+const gKham = L.layerGroup().addTo(map);
+L.polygon(R.khamCatch, { color: css("--kham"), weight: 1.5, fillColor: css("--kham"), fillOpacity: 0.13, interactive: false }).addTo(gKham);
+for (const g of R.khamSegs) L.polyline(g, { color: css("--kham"), weight: 2, dashArray: "5 5", interactive: false }).addTo(gKham);
+L.polyline(R.khamStem, { color: css("--kham"), weight: 3, dashArray: "7 5", interactive: false }).addTo(gKham);
+L.polyline(R.kwPath, { color: css("--ruak"), weight: 3, dashArray: "3 6", interactive: false }).addTo(gKham);
+L.polyline(R.ppPath, { color: css("--host"), weight: 3.5, dashArray: "3 6", interactive: false }).addTo(gKham);
+const gRiver = L.layerGroup().addTo(map);
+const draw = (pts, color, w, dash) => L.polyline(pts, { color, weight: w, opacity: 0.92, dashArray: dash }).addTo(gRiver);
+draw(R.border, "#000", 2, "6 5");
+draw(R.ruakUpper, "#8c8c8c", 3);
+draw(R.kham, css("--kham"), 4);
+draw(R.khamTrib, css("--kham"), 2.5);
+draw(R.kokMy, css("--kok"), 4);
+draw(R.kokTh, css("--kok"), 5);
+draw(R.ruakLower, css("--ruak"), 5);
+draw(R.saiUpper, css("--sai"), 5);
+draw(R.saiLower, css("--sai"), 6);
+
+function arrows(pts, everyKm) {
+  let acc = everyKm / 2;
+  for (let i = 1; i < pts.length; i++) {
+    const a = L.latLng(pts[i - 1]), b = L.latLng(pts[i]);
+    acc += a.distanceTo(b) / 1000;
+    if (acc >= everyKm) {
+      acc = 0;
+      const ang = Math.atan2((b.lng - a.lng) * Math.cos(a.lat * Math.PI / 180), b.lat - a.lat) * 180 / Math.PI;
+      L.marker(b, { interactive: false, icon: L.divIcon({ className: "arrow", html: `<div style="transform:rotate(${ang}deg)">▲</div>`, iconSize: [16, 16] }) }).addTo(gRiver);
+    }
+  }
+}
+arrows(R.saiUpper, 7); arrows(R.saiLower, 5); arrows(R.ruakLower, 6); arrows(R.kham, 9); arrows(R.kokMy, 12); arrows(R.kokTh, 12);
+
+const label = (ll, text) => L.marker(ll, { interactive: false, icon: L.divIcon({ className: "", html: `<span class="rlabel">${text}</span>`, iconSize: [0, 0] }) }).addTo(gRiver);
+label([20.462, 99.70], "แม่น้ำสาย (ในรัฐฉาน)");
+label([20.405, 100.0], "แม่น้ำรวก");
+label([20.215, 99.80], "แม่น้ำคำ");
+label([20.20, 99.31], "แม่น้ำกก (ในรัฐฉาน)");
+label([19.985, 99.56], "แม่น้ำกก");
+label([20.345, 99.585], "สันเขาชายแดน ~1,230 ม.");
+
+const fmt = (v) => v.toFixed(3);
+function readingsTable(rows) {
+  return "<table><tr><th>รอบตรวจ</th><th>มก./ล.</th><th>เท่า</th></tr>" + rows.map(([r, v]) => {
+    if (v === null) return `<tr><td>${esc(r)}</td><td colspan="2">ไม่เกินมาตรฐาน</td></tr>`;
+    const x = v / DATA.STD;
+    return `<tr><td>${esc(r)}</td><td class="${x >= 10 ? "hi" : ""}">${fmt(v)}</td><td class="${x >= 10 ? "hi" : ""}">${x.toFixed(1)}</td></tr>`;
+  }).join("") + "</table><div class='small'>มาตรฐาน 0.010 มก./ล.</div>";
+}
+function popup(p) {
+  let h = `<h3>${esc(p.name)}</h3><div>${p.type === "host" ? p.body : esc(p.body)}</div>`;
+  if (p.table) h += readingsTable(p.table);
+  h += `<div class="small" style="margin-top:6px">ตำแหน่ง: ${esc(p.acc)}${p.ref ? ` · <a href="${esc(p.ref)}" target="_blank" rel="noopener">แหล่งอ้างอิง</a>` : ""}</div>`;
+  for (const k of p.news || []) {
+    const n = DATA.news[k];
+    h += `<div class="news">${n.i ? `<img src="${esc(n.i)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<b>${esc(n.t)}</b><span class="small">${esc(n.p)} · ${esc(n.d)}</span><div>${esc(n.s)}</div><a href="${esc(n.u)}" target="_blank" rel="noopener">อ่านข่าวต้นทาง</a></div>`;
+  }
+  return h;
+}
+const groups = { host: "บ้านพญาไพร", mine: "แหล่งเหมืองต้นน้ำ", station: "จุดตรวจคุณภาพน้ำ", news: "ข่าวตามพื้นที่", info: "จุดอ้างอิง" };
+const layers = {}, markers = {};
+for (const k in groups) layers[k] = L.layerGroup().addTo(map);
+for (const p of DATA.pins) {
+  const s = p.type === "host" ? 28 : 22;
+  markers[p.id] = L.marker(p.ll, { title: p.name, zIndexOffset: p.type === "host" ? 500 : 0, icon: L.divIcon({ className: "", html: `<div class="pin ${p.type}" style="background:${C[p.type]}"></div>`, iconSize: [s, s], iconAnchor: [s / 2, s / 2] }) })
+    .bindPopup(popup(p), { maxWidth: 330 }).addTo(layers[p.type]);
+}
+const overlays = { "เส้นทางน้ำ": gRiver, "วิเคราะห์ลุ่มน้ำแม่คำ": gKham };
+for (const k in groups) overlays[groups[k]] = layers[k];
+L.control.layers({ "OpenStreetMap": osm, "ภูมิประเทศ (เห็นสันเขา)": topo, "ภาพดาวเทียม": sat }, overlays, { collapsed: true }).addTo(map);
+map.fitBounds(L.latLngBounds(R.saiUpper.concat(R.ruakLower, R.kokTh, [[20.40, 99.32]])), { padding: [20, 20] });
+
+document.getElementById("hostcard").innerHTML = DATA.pins.find((p) => p.id === "pp").body;
+document.getElementById("tbl").innerHTML = "<tr><th>รอบตรวจ</th><th>หัวฝาย</th><th>สะพาน 2</th><th>ป่าซางงาม</th></tr>" + DATA.readings.map((r) =>
+  `<tr><td><a href="${esc(r.src)}" target="_blank" rel="noopener">${esc(r.round)}</a></td>${r.sa.map((v) => `<td class="${v / DATA.STD >= 10 ? "hi" : ""}">${fmt(v)}</td>`).join("")}</tr>`).join("");
+document.getElementById("tblk").innerHTML = "<tr><th>รอบตรวจ</th>" + DATA.KK.map((k) => `<th>${k}</th>`).join("") + "</tr>" + DATA.kokReadings.map((r) =>
+  `<tr><td><a href="${esc(r.src)}" target="_blank" rel="noopener">${esc(r.round)}</a>${r.other ? `<div class="small">${esc(r.other)}</div>` : ""}</td>${DATA.KK.map((k) => `<td>${r.kk[k] ? fmt(r.kk[k]) : "–"}</td>`).join("")}</tr>`).join("");
+const jumpList = (el, order) => { document.getElementById(el).innerHTML = order.map((id, i) => `<button class="jump" data-id="${id}">${i + 1}. ${esc(DATA.pins.find((p) => p.id === id).name)}</button>`).join(""); };
+jumpList("jumpsm", ["kham-src", "kw", "pp", "tt"]);
+jumpList("jumps", ["mine-mk", "sa01", "town", "sa02", "sa03", "conf", "sopruak", "pp"]);
+jumpList("jumpsk", ["k-mine-g", "k-mine-e", "k-mine-w", "kk01", "k-kwd", "kk07", "k-sop"]);
+document.querySelector("aside").addEventListener("click", (e) => {
+  const b = e.target.closest(".jump"); if (!b) return;
+  const m = markers[b.dataset.id];
+  map.setView(m.getLatLng(), Math.max(map.getZoom(), 13));
+  m.openPopup();
+});
+</script>
+</body>
+</html>
