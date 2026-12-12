@@ -27,6 +27,8 @@
   .small { font-size:12px; color:var(--muted); }
   #info { right:10px; top:70px; width:340px; max-width:calc(100vw - 20px); max-height:calc(100vh - 110px); overflow:auto; padding:12px; display:none; }
   #info h3 { margin:0 24px 4px 0; font-size:15px; }
+  #info.big { width:680px; }
+  #info.big #infobody { zoom:2; }
   #info .x { position:absolute; right:8px; top:6px; border:0; background:none; font-size:20px; cursor:pointer; color:var(--muted); }
   #info table { border-collapse:collapse; width:100%; font-size:12.5px; font-variant-numeric:tabular-nums; margin-top:6px; }
   #info th, #info td { border-bottom:1px solid var(--line); padding:3px 4px; text-align:right; }
@@ -73,7 +75,7 @@
     <div><span class="dot" style="background:var(--ruak)"></span>ข่าวตามพื้นที่</div>
     <div><span class="dot" style="background:#8c8c8c"></span>จุดอ้างอิง</div>
     <div><span class="dot" style="background:var(--host)"></span>โรงเรียนบ้านพญาไพร (เจ้าภาพ)</div>
-    <div><span class="dot" style="background:#14b8a6"></span>ที่พักนักกีฬา</div>
+    <div><span class="dot" style="background:#3b82f6"></span>ที่พักนักกีฬา</div>
     <div><span class="dot" style="background:#111827"></span>สนามแข่งขัน</div>
     <div><span class="dot" style="background:#2e9e4f;width:10px;height:10px"></span>ผลคัดกรองสารหนูไม่เกิน 10 µg/L (ชุดทดสอบ)</div>
     <div class="small">คลิกที่พื้นแผนที่เพื่อดูระดับความสูงของจุดนั้น</div>
@@ -143,7 +145,7 @@ function arrows(pts, everyKm) {
 }
 arrows(R.saiUpper, 7); arrows(R.saiLower, 5); arrows(R.ruakLower, 6); arrows(R.kham, 9); arrows(R.khamStem, 7); arrows(R.kokMy, 12); arrows(R.kokTh, 12);
 
-const C = { mine: "--mine", station: "--sai", news: "--ruak", info: "#8c8c8c", host: "--host", stay: "#14b8a6", venue: "#111827" };
+const C = { mine: "--mine", station: "--sai", news: "--ruak", info: "#8c8c8c", host: "--host", stay: "#3b82f6", venue: "#111827" };
 const byId = {};
 for (const p of DATA.pins) {
   const host = p.type === "host";
@@ -184,6 +186,7 @@ function detail(p) {
 }
 const info = document.getElementById("info");
 viewer.selectedEntityChanged.addEventListener((e) => {
+  info.classList.toggle("big", !!(e && typeof e.id === "string" && e.id.startsWith("wr:")));
   if (e && typeof e.id === "string" && e.id.startsWith("wr:")) { document.getElementById("infobody").innerHTML = wrHtml(DATA.wr.pts[+e.id.slice(3)]); info.style.display = "block"; info.scrollTop = 0; return; }
   const id = e && typeof e.id === "string" && e.id.startsWith("pin:") ? e.id.slice(4) : null;
   if (!id) { info.style.display = "none"; return; }

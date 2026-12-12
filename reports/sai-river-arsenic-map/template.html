@@ -41,6 +41,8 @@
   .pin.stay { border-radius:5px; }
   .pin.venue { border-radius:3px; transform:rotate(45deg); }
   #map { cursor:crosshair; }
+  .wrbig .leaflet-popup-content { width:min(600px, calc(100vw - 70px)) !important; }
+  .wrpop { zoom:2; }
   .arrow { color:#fff; font-size:15px; line-height:16px; text-align:center; text-shadow:0 0 3px #000,0 0 3px #000; }
   .rlabel { background:rgba(255,255,255,.88); border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-size:12px; font-weight:600; white-space:nowrap; }
   .leaflet-popup-content { margin:12px; font-family:inherit; font-size:13.5px; line-height:1.5; max-height:60vh; overflow:auto; width:300px !important; }
@@ -119,7 +121,7 @@
 /*__DATA__*/
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const C = { mine: css("--mine"), station: css("--sai"), news: css("--ruak"), info: "#8c8c8c", host: css("--host"), stay: "#0f766e", venue: "#1f2937" };
+const C = { mine: css("--mine"), station: css("--sai"), news: css("--ruak"), info: "#8c8c8c", host: css("--host"), stay: "#1d4ed8", venue: "#1f2937" };
 document.getElementById("built").textContent = DATA.built;
 
 const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; ผู้ร่วมจัดทำ OpenStreetMap" });
@@ -147,7 +149,7 @@ legend.onAdd = () => {
     <div><span class="dot" style="background:var(--ruak)"></span>ข่าวตามพื้นที่</div>
     <div><span class="dot" style="background:#8c8c8c"></span>จุดอ้างอิง</div>
     <div><span class="dot" style="background:var(--host);border-radius:3px"></span>โรงเรียนบ้านพญาไพร (เจ้าภาพ)</div>
-    <div><span class="dot" style="background:#0f766e;border-radius:3px"></span>ที่พักนักกีฬา</div>
+    <div><span class="dot" style="background:#1d4ed8;border-radius:3px"></span>ที่พักนักกีฬา</div>
     <div><span class="dot" style="background:#1f2937;border-radius:2px;transform:rotate(45deg)"></span>สนามแข่งขัน</div>
     <div><span class="dot" style="background:#2e9e4f;width:10px;height:10px;border-width:1.5px;margin:0 2px"></span>ผลคัดกรองสารหนูไม่เกิน 10 µg/L (ชุดทดสอบ)</div>
     <div class="small">คลิกที่ว่างบนแผนที่เพื่อดูระดับความสูงของจุดนั้น</div>
@@ -229,8 +231,9 @@ for (const p of DATA.pins) {
 const wrColor = (v) => (v > 50 ? "#c81e1e" : v > 10 ? "#e8a013" : "#2e9e4f");
 const thDate = (d) => new Date(d + "T00:00:00+07:00").toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
 const wrHtml = (p) => "<h3>ผลคัดกรองสารหนู " + p.items.length + " จุด</h3><table><tr><th>จุดเก็บ</th><th>µg/L</th></tr>" + p.items.map((i) => "<tr><td>" + esc(i[1]) + "<div class='small'>" + esc(i[2]) + " · " + thDate(i[4]) + " · " + esc(i[5]) + "</div></td><td>" + i[3] + "</td></tr>").join("") + "</table><div class='small'>ค่าคัดกรองจากชุดทดสอบภาคสนาม ยังไม่ใช่ผลห้องปฏิบัติการ เกณฑ์ 10 µg/L (0.010 มก./ล.) ตำแหน่งตามที่ผู้เก็บตัวอย่างบันทึก · ข้อมูล <a href='" + DATA.wr.url + "' target='_blank' rel='noopener'>waterroom.pro</a> ดึงเมื่อ " + DATA.wr.fetched + "</div>";
+const wrW = Math.max(260, Math.min(600, window.innerWidth - 70));
 const gWr = L.layerGroup().addTo(map), wrCanvas = L.canvas({ padding: 0.3 });
-for (const p of DATA.wr.pts) L.circleMarker(p.ll, { renderer: wrCanvas, radius: 6, color: "#fff", weight: 1.5, fillColor: wrColor(p.max), fillOpacity: 1 }).bindPopup(() => wrHtml(p), { maxWidth: 300 }).addTo(gWr);
+for (const p of DATA.wr.pts) L.circleMarker(p.ll, { renderer: wrCanvas, radius: 6, color: "#fff", weight: 1.5, fillColor: wrColor(p.max), fillOpacity: 1 }).bindPopup(() => "<div class=\"wrpop\">" + wrHtml(p) + "</div>", { className: "wrbig", minWidth: wrW, maxWidth: wrW }).addTo(gWr);
 const overlays = { "เส้นทางน้ำ": gRiver, "วิเคราะห์ลุ่มน้ำแม่คำ": gKham, "ผลคัดกรองสารหนู (ชุดทดสอบ)": gWr };
 for (const k in groups) overlays[groups[k]] = layers[k];
 L.control.layers({ "OpenStreetMap": osm, "ภูมิประเทศ (เห็นสันเขา)": topo, "ภาพดาวเทียม": sat }, overlays, { collapsed: true }).addTo(map);
